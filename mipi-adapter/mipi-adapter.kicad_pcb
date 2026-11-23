@@ -1833,6 +1833,17 @@
 			(uuid "60e23f20-502e-4e78-859e-e1c19c7d5646")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/TF38-30S-0.5SV-830_.step"
+			(offset
+				(xyz 8.3 -1.5 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz -0 -0 -0)
+			)
+		)
 	)
 	(footprint "Capacitor_SMD:C_0402_1005Metric"
 		(layer "F.Cu")
@@ -2306,15 +2317,15 @@
 			(uuid "c3681cb3-52f0-4504-bc2c-78fd4a2ad47e")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/USB-C-SMD_TYPE-C--015.wrl"
+		(model "${KIPRJMOD}/3dmodels/usb4130-gf-c.stp"
 			(offset
-				(xyz 0 0 0)
+				(xyz 0 0.5 0)
 			)
 			(scale
 				(xyz 1 1 1)
 			)
 			(rotate
-				(xyz 0 0 0)
+				(xyz -90 -0 -0)
 			)
 		)
 	)
@@ -4277,6 +4288,17 @@
 			(uuid "ae46b296-b665-4fb8-b0c6-2bea84bc446b")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/TF38-22S-0.5SV_830_.step"
+			(offset
+				(xyz -6.3 -1.5 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz -0 -0 -0)
+			)
+		)
 	)
 	(footprint "MountingHole:ToolingHole_1.152mm"
 		(layer "F.Cu")
