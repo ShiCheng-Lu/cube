@@ -244,6 +244,15 @@ static int ht05s_30mi_a1_init_cmds(struct jd9365tx *ctx)
 	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
 	mipi_dsi_msleep(&dsi_ctx, 50);
 
+	/*
+	 * The adapter's backlight boost is enabled by the panel's PWM pin
+	 * (LEDPWM), which stays low until brightness control is turned on.
+	 * 0x2c = BCTRL | DD | BL; brightness to full.
+	 */
+	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_WRITE_CONTROL_DISPLAY,
+				     0x2c);
+	mipi_dsi_dcs_set_display_brightness_multi(&dsi_ctx, 0xff);
+
 	return dsi_ctx.accum_err;
 }
 
