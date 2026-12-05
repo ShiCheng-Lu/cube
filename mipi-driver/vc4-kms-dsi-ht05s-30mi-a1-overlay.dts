@@ -35,4 +35,13 @@
 			};
 		};
 	};
+
+	/* The base DT's cam1_reg (camera power on CAM/DISP 1) holds GPIO46
+	 * (CD1_IO0), which is the panel reset here; free it for the panel. */
+	fragment@1 {
+		target = <&cam1_reg>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
 };
