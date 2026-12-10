@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <span>
@@ -10,20 +11,43 @@ struct GLFWwindow;
 class AnimatedModel;
 
 /**
- * @brief draws a skinned AnimatedModel into a GLFW window with Vulkan 1.3
- * (dynamic rendering, two frames in flight).
+ * @brief a screen the renderer draws to without a window system (KmsDisplay):
+ * a ring of linear 32-bit buffers, B G R X bytes per pixel and `pitch` bytes
+ * per row, that the renderer fills and hands back with present()
+ */
+class ScanoutTarget {
+public:
+    virtual ~ScanoutTarget() = default;
+    virtual glm::uvec2 size() const = 0;
+    virtual uint32_t pitch() const = 0;
+    virtual uint32_t bufferCount() const = 0;
+    /// a new dma-buf fd for buffer `index` (the caller owns it), or -1 if it can't be shared
+    virtual int exportBuffer(uint32_t index) const = 0;
+    /// the CPU's mapping of buffer `index`
+    virtual void* mapBuffer(uint32_t index) const = 0;
+    /// a buffer that's neither on screen nor about to be: safe to draw into
+    virtual uint32_t acquire() = 0;
+    /// show buffer `index` from the next vblank
+    virtual void present(uint32_t index) = 0;
+};
+
+/**
+ * @brief draws a skinned AnimatedModel with Vulkan 1.3 (dynamic rendering),
+ * either into a GLFW window (two frames in flight) or straight onto screens
+ * without a window system (ScanoutTarget, one frame at a time).
  *
  * Each frame the model is skinned once by a compute shader, then drawn once per
  * view, so extra views only cost a matrix multiply per vertex.
  */
 class Renderer {
 public:
-    /// one picture of the scene and where it goes in the window
+    /// one picture of the scene and where it goes
     struct View {
         glm::mat4 viewProj;           // world -> clip
         glm::mat4 model{1.0f};        // model -> world, for the animated model only
         glm::ivec4 rect{0};           // x, y, width, height in pixels, from the top-left
         bool lines = false;           // draw the overlay lines on top
+        uint32_t target = 0;          // which screen (index into the targets); 0 for the window
     };
 
     /// overlay line endpoints in world space, two per line
@@ -35,14 +59,18 @@ public:
     /// `shaderDir` holds the compiled shaders (skin.comp.spv, mesh.*.spv, line.*.spv)
     Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> lines,
              const std::filesystem::path& shaderDir);
+    /// draw onto these screens instead of a window; they must outlive the renderer
+    Renderer(std::span<ScanoutTarget* const> targets, const AnimatedModel& model,
+             std::span<const LineVertex> lines, const std::filesystem::path& shaderDir);
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
-    /// size of the window's swapchain in pixels
-    glm::uvec2 size() const;
+    /// size in pixels of the window's swapchain, or of screen `target`
+    glm::uvec2 size(uint32_t target = 0) const;
 
-    /// draw one frame; `bones` is the palette from AnimatedModel::evaluate
+    /// draw one frame; `bones` is the palette from AnimatedModel::evaluate.
+    /// With screens, returns once every screen has the frame queued for vblank.
     void drawFrame(std::span<const View> views, std::span<const glm::mat4> bones);
 
 private:

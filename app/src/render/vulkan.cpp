@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -13,6 +14,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -35,6 +40,27 @@ struct SourceVertex {
 struct GpuSkinnedVertex {   // skin.comp output, read back as vertex attributes
     glm::vec4 position;
     glm::vec4 normal;
+};
+
+/// an image with its own memory and a view of all of it
+struct Image {
+    vk::raii::Image image{nullptr};
+    vk::raii::DeviceMemory memory{nullptr};
+    vk::raii::ImageView view{nullptr};
+};
+
+/// a screen drawn without a window system: the views are drawn into `color`,
+/// then copied into the screen's buffer
+struct Scanout {
+    ScanoutTarget* target = nullptr;
+    vk::Extent2D extent;
+    uint32_t pitch = 0;          // bytes per row of the screen's buffers
+    Image color;
+    // imported: the screen's own buffers, one per buffer, which the GPU writes
+    // directly. Otherwise one host-visible buffer the CPU copies from.
+    std::vector<Buffer> buffers;
+    bool imported = false;
+    uint32_t current = 0;        // screen buffer being drawn this frame
 };
 
 struct Frame {
@@ -77,7 +103,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBits
 } // namespace
 
 struct Renderer::Impl {
-    GLFWwindow* window;
+    GLFWwindow* window = nullptr;   // null when drawing onto screens
 
     vk::raii::Context context;
     vk::raii::Instance instance{nullptr};
@@ -89,15 +115,17 @@ struct Renderer::Impl {
     vk::raii::Queue queue{nullptr};
 
     vk::SurfaceFormatKHR surfaceFormat;
+    vk::Format colorFormat = vk::Format::eUndefined;
     vk::Format depthFormat = vk::Format::eUndefined;
     vk::Extent2D extent;
     vk::raii::SwapchainKHR swapchain{nullptr};
     std::vector<vk::Image> images;
     std::vector<vk::raii::ImageView> imageViews;
     std::vector<vk::raii::Semaphore> renderFinished;   // one per swapchain image
-    vk::raii::Image depthImage{nullptr};
-    vk::raii::DeviceMemory depthMemory{nullptr};
-    vk::raii::ImageView depthView{nullptr};
+    Image depth;   // shared by every view and screen, as big as the largest
+
+    bool dmaBuf = false;   // the GPU can write into the screens' buffers directly
+    std::vector<Scanout> scanouts;
 
     vk::raii::DescriptorSetLayout skinSetLayout{nullptr};
     vk::raii::PipelineLayout skinPipelineLayout{nullptr};
@@ -124,6 +152,11 @@ struct Renderer::Impl {
     void pickPhysicalDevice();
     void createDevice();
     void createSwapchain();
+    void createScanouts();
+    void createResources(const AnimatedModel& model, std::span<const LineVertex> lines);
+    Image createImage(vk::Extent2D size, vk::Format format, vk::ImageUsageFlags usage,
+                      vk::ImageAspectFlags aspect);
+    Buffer importBuffer(int fd, vk::DeviceSize size);
     void createPipelines(const std::filesystem::path& shaderDir);
     vk::raii::Pipeline createGraphicsPipeline(const std::filesystem::path& shaderDir, const char* vert,
                                               const char* frag,
@@ -132,6 +165,8 @@ struct Renderer::Impl {
     Buffer createBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, const void* data = nullptr,
                         bool hostVisible = true);
     void recordCommands(Frame& frame, uint32_t imageIndex, std::span<const View> views);
+    void recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageView view, vk::Extent2D size,
+                     std::span<const View> views, uint32_t target);
 
     using View = Renderer::View;
     using LineVertex = Renderer::LineVertex;
@@ -140,10 +175,13 @@ struct Renderer::Impl {
 void Renderer::Impl::createInstance() {
     vk::ApplicationInfo app("cube", 1, "cube", 1, VK_API_VERSION_1_3);
 
-    uint32_t glfwCount = 0;
-    const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwCount);
-    if (!glfwExtensions) throw std::runtime_error("GLFW found no Vulkan support");
-    std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwCount);
+    std::vector<const char*> extensions;
+    if (window) {
+        uint32_t glfwCount = 0;
+        const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwCount);
+        if (!glfwExtensions) throw std::runtime_error("GLFW found no Vulkan support");
+        extensions.assign(glfwExtensions, glfwExtensions + glfwCount);
+    }
     std::vector<const char*> layers;
     vk::InstanceCreateFlags flags;
 
@@ -175,6 +213,7 @@ void Renderer::Impl::createInstance() {
             Type::eGeneral | Type::eValidation | Type::ePerformance, debugCallback));
     }
 
+    if (!window) return;
     VkSurfaceKHR rawSurface;
     if (glfwCreateWindowSurface(*instance, window, nullptr, &rawSurface) != VK_SUCCESS) {
         throw std::runtime_error("failed to create window surface");
@@ -193,13 +232,13 @@ void Renderer::Impl::pickPhysicalDevice() {
         for (const vk::ExtensionProperties& ext : candidate.enumerateDeviceExtensionProperties()) {
             if (std::strcmp(ext.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) hasSwapchain = true;
         }
-        if (!hasSwapchain) continue;
+        if (window && !hasSwapchain) continue;
 
         auto families = candidate.getQueueFamilyProperties();
         for (uint32_t i = 0; i < families.size(); ++i) {
             vk::QueueFlags needed = vk::QueueFlagBits::eGraphics | vk::QueueFlagBits::eCompute;
             if ((families[i].queueFlags & needed) != needed) continue;
-            if (!candidate.getSurfaceSupportKHR(i, *surface)) continue;
+            if (window && !candidate.getSurfaceSupportKHR(i, *surface)) continue;
 
             // prefer real GPUs over software rasterizers
             int score = properties.deviceType == vk::PhysicalDeviceType::eDiscreteGpu   ? 3
@@ -214,14 +253,32 @@ void Renderer::Impl::pickPhysicalDevice() {
             break;
         }
     }
-    if (bestScore < 0) throw std::runtime_error("no Vulkan 1.3 GPU that can present to the window");
+    if (bestScore < 0) {
+        throw std::runtime_error(window ? "no Vulkan 1.3 GPU that can present to the window"
+                                        : "no Vulkan 1.3 GPU with graphics and compute");
+    }
     std::printf("GPU: %s\n", physical.getProperties().deviceName.data());
 }
 
 void Renderer::Impl::createDevice() {
     float priority = 1.0f;
     vk::DeviceQueueCreateInfo queueInfo({}, queueFamily, 1, &priority);
-    std::array<const char*, 1> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> extensions;
+    if (window) {
+        extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    } else {
+        // To copy each frame straight into the screens' buffers (dma-bufs)
+        bool fd = false, dmaBufExt = false;
+        for (const vk::ExtensionProperties& ext : physical.enumerateDeviceExtensionProperties()) {
+            if (std::strcmp(ext.extensionName, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME) == 0) fd = true;
+            if (std::strcmp(ext.extensionName, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME) == 0) dmaBufExt = true;
+        }
+        dmaBuf = fd && dmaBufExt;
+        if (dmaBuf) {
+            extensions.push_back(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME);
+            extensions.push_back(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
+        }
+    }
 
     vk::StructureChain<vk::DeviceCreateInfo, vk::PhysicalDeviceVulkan13Features> chain{
         vk::DeviceCreateInfo({}, queueInfo, {}, extensions),
@@ -231,13 +288,24 @@ void Renderer::Impl::createDevice() {
     device = vk::raii::Device(physical, chain.get<vk::DeviceCreateInfo>());
     queue = vk::raii::Queue(device, queueFamily, 0);
 
-    std::vector<vk::SurfaceFormatKHR> formats = physical.getSurfaceFormatsKHR(*surface);
-    surfaceFormat = formats.front();
-    for (const vk::SurfaceFormatKHR& format : formats) {
-        if ((format.format == vk::Format::eB8G8R8A8Srgb || format.format == vk::Format::eR8G8B8A8Srgb) &&
-            format.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear) {
-            surfaceFormat = format;
-            break;
+    if (window) {
+        std::vector<vk::SurfaceFormatKHR> formats = physical.getSurfaceFormatsKHR(*surface);
+        surfaceFormat = formats.front();
+        for (const vk::SurfaceFormatKHR& format : formats) {
+            if ((format.format == vk::Format::eB8G8R8A8Srgb || format.format == vk::Format::eR8G8B8A8Srgb) &&
+                format.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear) {
+                surfaceFormat = format;
+                break;
+            }
+        }
+        colorFormat = surfaceFormat.format;
+    } else {
+        // B G R A bytes, as the screens' XRGB8888 buffers lay them out
+        colorFormat = vk::Format::eB8G8R8A8Srgb;
+        vk::FormatFeatureFlags needed =
+            vk::FormatFeatureFlagBits::eColorAttachment | vk::FormatFeatureFlagBits::eTransferSrc;
+        if ((physical.getFormatProperties(colorFormat).optimalTilingFeatures & needed) != needed) {
+            throw std::runtime_error("the GPU can't render B8G8R8A8_SRGB");
         }
     }
 
@@ -293,19 +361,93 @@ void Renderer::Impl::createSwapchain() {
         renderFinished.emplace_back(device, vk::SemaphoreCreateInfo());
     }
 
-    depthView = nullptr;
-    depthImage = vk::raii::Image(device, vk::ImageCreateInfo(
-        {}, vk::ImageType::e2D, depthFormat, vk::Extent3D(extent, 1), 1, 1,
-        vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal,
-        vk::ImageUsageFlagBits::eDepthStencilAttachment));
-    vk::MemoryRequirements requirements = depthImage.getMemoryRequirements();
-    depthMemory = vk::raii::DeviceMemory(device, vk::MemoryAllocateInfo(
+    depth = {};
+    depth = createImage(extent, depthFormat, vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                        vk::ImageAspectFlagBits::eDepth);
+}
+
+Image Renderer::Impl::createImage(vk::Extent2D size, vk::Format format, vk::ImageUsageFlags usage,
+                                  vk::ImageAspectFlags aspect) {
+    Image result;
+    result.image = vk::raii::Image(device, vk::ImageCreateInfo(
+        {}, vk::ImageType::e2D, format, vk::Extent3D(size, 1), 1, 1,
+        vk::SampleCountFlagBits::e1, vk::ImageTiling::eOptimal, usage));
+    vk::MemoryRequirements requirements = result.image.getMemoryRequirements();
+    result.memory = vk::raii::DeviceMemory(device, vk::MemoryAllocateInfo(
         requirements.size,
         findMemoryType(physical, requirements.memoryTypeBits, vk::MemoryPropertyFlagBits::eDeviceLocal)));
-    depthImage.bindMemory(*depthMemory, 0);
-    depthView = vk::raii::ImageView(device, vk::ImageViewCreateInfo(
-        {}, *depthImage, vk::ImageViewType::e2D, depthFormat, {},
-        {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1}));
+    result.image.bindMemory(*result.memory, 0);
+    result.view = vk::raii::ImageView(device, vk::ImageViewCreateInfo(
+        {}, *result.image, vk::ImageViewType::e2D, format, {}, {aspect, 0, 1, 0, 1}));
+    return result;
+}
+
+void Renderer::Impl::createScanouts() {
+    vk::Extent2D largest(1, 1);
+    for (size_t i = 0; i < scanouts.size(); ++i) {
+        Scanout& s = scanouts[i];
+        glm::uvec2 size = s.target->size();
+        s.extent = vk::Extent2D(size.x, size.y);
+        s.pitch = s.target->pitch();
+        if (s.pitch % 4 != 0 || s.pitch < 4 * size.x) throw std::runtime_error("screen buffer rows don't fit");
+        s.color = createImage(s.extent, colorFormat,
+                              vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc,
+                              vk::ImageAspectFlagBits::eColor);
+        largest = vk::Extent2D(std::max(largest.width, s.extent.width), std::max(largest.height, s.extent.height));
+
+        vk::DeviceSize bytes = vk::DeviceSize(s.pitch) * s.extent.height;
+        if (dmaBuf) {
+            try {
+                for (uint32_t b = 0; b < s.target->bufferCount(); ++b) {
+                    int fd = s.target->exportBuffer(b);
+                    if (fd < 0) throw std::runtime_error("the screen can't share its buffers");
+                    s.buffers.push_back(importBuffer(fd, bytes));
+                }
+                s.imported = true;
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "screen %zu: %s\n", i, e.what());
+                s.buffers.clear();
+            }
+        }
+        if (!s.imported) s.buffers.push_back(createBuffer(bytes, vk::BufferUsageFlagBits::eTransferDst));
+        std::printf("screen %zu: %ux%u, %s\n", i, s.extent.width, s.extent.height,
+                    s.imported ? "GPU writes into the screen's buffers" : "copied by the CPU (slower)");
+    }
+    depth = createImage(largest, depthFormat, vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                        vk::ImageAspectFlagBits::eDepth);
+}
+
+Buffer Renderer::Impl::importBuffer(int fd, vk::DeviceSize size) {
+#ifdef __linux__
+    bool owned = true;   // until Vulkan takes the fd
+    try {
+        constexpr auto kDmaBuf = vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT;
+        Buffer b;
+        vk::StructureChain<vk::BufferCreateInfo, vk::ExternalMemoryBufferCreateInfo> bufferInfo{
+            vk::BufferCreateInfo({}, size, vk::BufferUsageFlagBits::eTransferDst),
+            vk::ExternalMemoryBufferCreateInfo(kDmaBuf)};
+        b.buffer = vk::raii::Buffer(device, bufferInfo.get<vk::BufferCreateInfo>());
+        vk::MemoryRequirements requirements = b.buffer.getMemoryRequirements();
+        uint32_t types = requirements.memoryTypeBits & device.getMemoryFdPropertiesKHR(kDmaBuf, fd).memoryTypeBits;
+        if (types == 0) throw std::runtime_error("no GPU memory type can use the screen's buffers");
+
+        vk::StructureChain<vk::MemoryAllocateInfo, vk::ImportMemoryFdInfoKHR, vk::MemoryDedicatedAllocateInfo> info{
+            vk::MemoryAllocateInfo(requirements.size, uint32_t(std::countr_zero(types))),
+            vk::ImportMemoryFdInfoKHR(kDmaBuf, fd),
+            vk::MemoryDedicatedAllocateInfo({}, *b.buffer)};
+        b.memory = vk::raii::DeviceMemory(device, info.get<vk::MemoryAllocateInfo>());
+        owned = false;
+        b.buffer.bindMemory(*b.memory, 0);
+        return b;
+    } catch (...) {
+        if (owned) close(fd);
+        throw;
+    }
+#else
+    (void)fd;
+    (void)size;
+    throw std::runtime_error("dma-buf needs Linux");
+#endif
 }
 
 void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
@@ -388,7 +530,7 @@ vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
     vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> chain{
         vk::GraphicsPipelineCreateInfo({}, stages, &vertexInput, &inputAssembly, nullptr, &viewport,
                                        &raster, &multisample, &depth, &blend, &dynamic, *meshPipelineLayout),
-        vk::PipelineRenderingCreateInfo(0, surfaceFormat.format, depthFormat)};
+        vk::PipelineRenderingCreateInfo(0, colorFormat, depthFormat)};
     return vk::raii::Pipeline(device, nullptr, chain.get<vk::GraphicsPipelineCreateInfo>());
 }
 
@@ -400,8 +542,14 @@ Buffer Renderer::Impl::createBuffer(vk::DeviceSize size, vk::BufferUsageFlags us
     vk::MemoryPropertyFlags properties = hostVisible
         ? vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent
         : vk::MemoryPropertyFlags(vk::MemoryPropertyFlagBits::eDeviceLocal);
-    b.memory = vk::raii::DeviceMemory(device, vk::MemoryAllocateInfo(
-        requirements.size, findMemoryType(physical, requirements.memoryTypeBits, properties)));
+    uint32_t type;
+    try {   // cached memory is much faster for the CPU to read back
+        type = findMemoryType(physical, requirements.memoryTypeBits,
+                              hostVisible ? properties | vk::MemoryPropertyFlagBits::eHostCached : properties);
+    } catch (const std::runtime_error&) {
+        type = findMemoryType(physical, requirements.memoryTypeBits, properties);
+    }
+    b.memory = vk::raii::DeviceMemory(device, vk::MemoryAllocateInfo(requirements.size, type));
     b.buffer.bindMemory(*b.memory, 0);
     if (hostVisible) {
         b.mapped = b.memory.mapMemory(0, size);
@@ -410,50 +558,40 @@ Buffer Renderer::Impl::createBuffer(vk::DeviceSize size, vk::BufferUsageFlags us
     return b;
 }
 
-void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span<const View> views) {
-    vk::raii::CommandBuffer& cmd = frame.cmd;
-    cmd.reset();
-    cmd.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
-
-    // Skin every vertex once; all views below share the result
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, *skinPipeline);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, *skinPipelineLayout, 0, *frame.skinDescriptors, {});
-    cmd.pushConstants<uint32_t>(*skinPipelineLayout, vk::ShaderStageFlagBits::eCompute, 0, vertexCount);
-    cmd.dispatch((vertexCount + 63) / 64, 1, 1);
-    vk::MemoryBarrier skinned(vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eVertexAttributeRead);
-    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eVertexInput,
-                        {}, skinned, {}, {});
-
+void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageView imageView,
+                                 vk::Extent2D size, std::span<const View> views, uint32_t target) {
+    // The image's previous contents (last frame, copied out or presented) aren't needed
     vk::ImageMemoryBarrier toAttachment(
         {}, vk::AccessFlagBits::eColorAttachmentWrite, vk::ImageLayout::eUndefined,
         vk::ImageLayout::eColorAttachmentOptimal, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
-        images[imageIndex], {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+        image, {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
     vk::ImageMemoryBarrier depthBarrier(
         vk::AccessFlagBits::eDepthStencilAttachmentWrite, vk::AccessFlagBits::eDepthStencilAttachmentWrite,
         vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthAttachmentOptimal,
         VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
-        *depthImage, {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1});
-    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+        *depth.image, {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1});
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eTransfer,
                         vk::PipelineStageFlagBits::eColorAttachmentOutput, {}, {}, {}, toAttachment);
     cmd.pipelineBarrier(vk::PipelineStageFlagBits::eLateFragmentTests,
                         vk::PipelineStageFlagBits::eEarlyFragmentTests, {}, {}, {}, depthBarrier);
 
     vk::RenderingAttachmentInfo color(
-        *imageViews[imageIndex], vk::ImageLayout::eColorAttachmentOptimal, {}, {}, {},
+        imageView, vk::ImageLayout::eColorAttachmentOptimal, {}, {}, {},
         vk::AttachmentLoadOp::eClear, vk::AttachmentStoreOp::eStore,
         vk::ClearColorValue(std::array<float, 4>{0.02f, 0.02f, 0.03f, 1.0f}));
-    vk::RenderingAttachmentInfo depth(
-        *depthView, vk::ImageLayout::eDepthAttachmentOptimal, {}, {}, {},
+    vk::RenderingAttachmentInfo depthAttachment(
+        *depth.view, vk::ImageLayout::eDepthAttachmentOptimal, {}, {}, {},
         vk::AttachmentLoadOp::eClear, vk::AttachmentStoreOp::eDontCare,
         vk::ClearDepthStencilValue(1.0f, 0));
-    cmd.beginRendering(vk::RenderingInfo({}, vk::Rect2D({0, 0}, extent), 1, 0, color, &depth));
+    cmd.beginRendering(vk::RenderingInfo({}, vk::Rect2D({0, 0}, size), 1, 0, color, &depthAttachment));
 
     // Views don't overlap, so one depth clear serves them all
     auto setView = [&](const View& view) {
-        int x0 = std::clamp(view.rect.x, 0, int(extent.width));
-        int y0 = std::clamp(view.rect.y, 0, int(extent.height));
-        int x1 = std::clamp(view.rect.x + view.rect.z, 0, int(extent.width));
-        int y1 = std::clamp(view.rect.y + view.rect.w, 0, int(extent.height));
+        if (view.target != target) return false;
+        int x0 = std::clamp(view.rect.x, 0, int(size.width));
+        int y0 = std::clamp(view.rect.y, 0, int(size.height));
+        int x1 = std::clamp(view.rect.x + view.rect.z, 0, int(size.width));
+        int y1 = std::clamp(view.rect.y + view.rect.w, 0, int(size.height));
         if (x1 <= x0 || y1 <= y0) return false;
 
         // negative height flips Vulkan's y-down clip space to GLM's y-up
@@ -464,7 +602,7 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
     };
 
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *meshPipeline);
-    cmd.bindVertexBuffers(0, {*frame.skinned.buffer, *colors.buffer}, {0, 0});
+    cmd.bindVertexBuffers(0, {*frames[frameIndex].skinned.buffer, *colors.buffer}, {0, 0});
     cmd.bindIndexBuffer(*indices.buffer, 0, vk::IndexType::eUint32);
     for (const View& view : views) {
         if (!setView(view)) continue;
@@ -483,14 +621,117 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
         }
     }
     cmd.endRendering();
+}
 
-    vk::ImageMemoryBarrier toPresent(
-        vk::AccessFlagBits::eColorAttachmentWrite, {}, vk::ImageLayout::eColorAttachmentOptimal,
-        vk::ImageLayout::ePresentSrcKHR, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
-        images[imageIndex], {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
-    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
-                        vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {}, toPresent);
+void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span<const View> views) {
+    vk::raii::CommandBuffer& cmd = frame.cmd;
+    cmd.reset();
+    cmd.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+
+    // Skin every vertex once; all views below share the result
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, *skinPipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, *skinPipelineLayout, 0, *frame.skinDescriptors, {});
+    cmd.pushConstants<uint32_t>(*skinPipelineLayout, vk::ShaderStageFlagBits::eCompute, 0, vertexCount);
+    cmd.dispatch((vertexCount + 63) / 64, 1, 1);
+    vk::MemoryBarrier skinned(vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eVertexAttributeRead);
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eVertexInput,
+                        {}, skinned, {}, {});
+
+    if (window) {
+        recordViews(cmd, images[imageIndex], *imageViews[imageIndex], extent, views, 0);
+        vk::ImageMemoryBarrier toPresent(
+            vk::AccessFlagBits::eColorAttachmentWrite, {}, vk::ImageLayout::eColorAttachmentOptimal,
+            vk::ImageLayout::ePresentSrcKHR, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+            images[imageIndex], {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                            vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {}, toPresent);
+    }
+
+    for (uint32_t i = 0; i < scanouts.size(); ++i) {
+        Scanout& s = scanouts[i];
+        recordViews(cmd, *s.color.image, *s.color.view, s.extent, views, i);
+
+        // Copy into the screen's buffer: optimal-tiled image -> linear rows
+        vk::ImageMemoryBarrier toCopy(
+            vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
+            vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
+            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+            *s.color.image, {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput, vk::PipelineStageFlagBits::eTransfer,
+                            {}, {}, {}, toCopy);
+        Buffer& destination = s.imported ? s.buffers[s.current] : s.buffers[0];
+        vk::BufferImageCopy region(0, s.pitch / 4, 0, {vk::ImageAspectFlagBits::eColor, 0, 0, 1}, {0, 0, 0},
+                                   vk::Extent3D(s.extent, 1));
+        cmd.copyImageToBuffer(*s.color.image, vk::ImageLayout::eTransferSrcOptimal, *destination.buffer, region);
+    }
+    if (!scanouts.empty()) {
+        // the CPU reads the copies back (when it does the copying) after the fence
+        vk::MemoryBarrier toHost(vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eHostRead);
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost,
+                            {}, toHost, {}, {});
+    }
     cmd.end();
+}
+
+void Renderer::Impl::createResources(const AnimatedModel& model, std::span<const LineVertex> lineVertices) {
+    // Split the model's vertices into what skinning needs and what drawing needs
+    const auto& vertices = model.vertices();
+    const auto& modelIndices = model.indices();
+    std::vector<SourceVertex> sourceVertices;
+    std::vector<glm::vec3> vertexColors;
+    sourceVertices.reserve(vertices.size());
+    vertexColors.reserve(vertices.size());
+    for (const SkinnedVertex& v : vertices) {
+        sourceVertices.push_back({glm::vec4(v.position, 1.0f), glm::vec4(v.normal, 0.0f), v.joints, v.weights});
+        vertexColors.push_back(v.color);
+    }
+    sources = createBuffer(sourceVertices.size() * sizeof(SourceVertex),
+                           vk::BufferUsageFlagBits::eStorageBuffer, sourceVertices.data());
+    colors = createBuffer(vertexColors.size() * sizeof(glm::vec3),
+                          vk::BufferUsageFlagBits::eVertexBuffer, vertexColors.data());
+    indices = createBuffer(modelIndices.size() * sizeof(uint32_t),
+                           vk::BufferUsageFlagBits::eIndexBuffer, modelIndices.data());
+    if (!lineVertices.empty()) {
+        lines = createBuffer(lineVertices.size_bytes(), vk::BufferUsageFlagBits::eVertexBuffer, lineVertices.data());
+        lineVertexCount = uint32_t(lineVertices.size());
+    }
+    vertexCount = uint32_t(vertices.size());
+    indexCount = uint32_t(modelIndices.size());
+    boneCount = uint32_t(model.boneCount());
+
+    vk::DescriptorPoolSize poolSize(vk::DescriptorType::eStorageBuffer, 3 * kFramesInFlight);
+    descriptorPool = vk::raii::DescriptorPool(device, vk::DescriptorPoolCreateInfo(
+        vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, kFramesInFlight, poolSize));
+    commandPool = vk::raii::CommandPool(device, vk::CommandPoolCreateInfo(
+        vk::CommandPoolCreateFlagBits::eResetCommandBuffer, queueFamily));
+
+    vk::raii::CommandBuffers cmds(device, vk::CommandBufferAllocateInfo(
+        *commandPool, vk::CommandBufferLevel::ePrimary, kFramesInFlight));
+    std::array<vk::DescriptorSetLayout, kFramesInFlight> layouts;
+    layouts.fill(*skinSetLayout);
+    vk::raii::DescriptorSets sets(device, vk::DescriptorSetAllocateInfo(*descriptorPool, layouts));
+
+    vk::DeviceSize bonesSize = std::max<vk::DeviceSize>(boneCount, 1) * sizeof(glm::mat4);
+    for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+        Frame& f = frames[i];
+        f.cmd = std::move(cmds[i]);
+        f.imageAvailable = vk::raii::Semaphore(device, vk::SemaphoreCreateInfo());
+        f.inFlight = vk::raii::Fence(device, vk::FenceCreateInfo(vk::FenceCreateFlagBits::eSignaled));
+        f.bones = createBuffer(bonesSize, vk::BufferUsageFlagBits::eStorageBuffer);
+        f.skinned = createBuffer(
+            vertices.size() * sizeof(GpuSkinnedVertex),
+            vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eVertexBuffer,
+            nullptr, /*hostVisible=*/false);
+        f.skinDescriptors = std::move(sets[i]);
+
+        std::array<vk::DescriptorBufferInfo, 3> buffers{
+            vk::DescriptorBufferInfo(*f.bones.buffer, 0, VK_WHOLE_SIZE),
+            vk::DescriptorBufferInfo(*sources.buffer, 0, VK_WHOLE_SIZE),
+            vk::DescriptorBufferInfo(*f.skinned.buffer, 0, VK_WHOLE_SIZE),
+        };
+        device.updateDescriptorSets(vk::WriteDescriptorSet(
+            *f.skinDescriptors, 0, 0, vk::DescriptorType::eStorageBuffer, {}, buffers), {});
+    }
 }
 
 Renderer::Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> lines,
@@ -503,73 +744,31 @@ Renderer::Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<con
     r.createDevice();
     r.createSwapchain();
     r.createPipelines(shaderDir);
+    r.createResources(model, lines);
+}
 
-    // Split the model's vertices into what skinning needs and what drawing needs
-    const auto& vertices = model.vertices();
-    const auto& indices = model.indices();
-    std::vector<SourceVertex> sources;
-    std::vector<glm::vec3> colors;
-    sources.reserve(vertices.size());
-    colors.reserve(vertices.size());
-    for (const SkinnedVertex& v : vertices) {
-        sources.push_back({glm::vec4(v.position, 1.0f), glm::vec4(v.normal, 0.0f), v.joints, v.weights});
-        colors.push_back(v.color);
-    }
-    r.sources = r.createBuffer(sources.size() * sizeof(SourceVertex),
-                               vk::BufferUsageFlagBits::eStorageBuffer, sources.data());
-    r.colors = r.createBuffer(colors.size() * sizeof(glm::vec3),
-                              vk::BufferUsageFlagBits::eVertexBuffer, colors.data());
-    r.indices = r.createBuffer(indices.size() * sizeof(uint32_t),
-                               vk::BufferUsageFlagBits::eIndexBuffer, indices.data());
-    if (!lines.empty()) {
-        r.lines = r.createBuffer(lines.size_bytes(), vk::BufferUsageFlagBits::eVertexBuffer, lines.data());
-        r.lineVertexCount = uint32_t(lines.size());
-    }
-    r.vertexCount = uint32_t(vertices.size());
-    r.indexCount = uint32_t(indices.size());
-    r.boneCount = uint32_t(model.boneCount());
-
-    vk::DescriptorPoolSize poolSize(vk::DescriptorType::eStorageBuffer, 3 * kFramesInFlight);
-    r.descriptorPool = vk::raii::DescriptorPool(r.device, vk::DescriptorPoolCreateInfo(
-        vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, kFramesInFlight, poolSize));
-    r.commandPool = vk::raii::CommandPool(r.device, vk::CommandPoolCreateInfo(
-        vk::CommandPoolCreateFlagBits::eResetCommandBuffer, r.queueFamily));
-
-    vk::raii::CommandBuffers cmds(r.device, vk::CommandBufferAllocateInfo(
-        *r.commandPool, vk::CommandBufferLevel::ePrimary, kFramesInFlight));
-    std::array<vk::DescriptorSetLayout, kFramesInFlight> layouts;
-    layouts.fill(*r.skinSetLayout);
-    vk::raii::DescriptorSets sets(r.device, vk::DescriptorSetAllocateInfo(*r.descriptorPool, layouts));
-
-    vk::DeviceSize bonesSize = std::max<vk::DeviceSize>(r.boneCount, 1) * sizeof(glm::mat4);
-    for (uint32_t i = 0; i < kFramesInFlight; ++i) {
-        Frame& f = r.frames[i];
-        f.cmd = std::move(cmds[i]);
-        f.imageAvailable = vk::raii::Semaphore(r.device, vk::SemaphoreCreateInfo());
-        f.inFlight = vk::raii::Fence(r.device, vk::FenceCreateInfo(vk::FenceCreateFlagBits::eSignaled));
-        f.bones = r.createBuffer(bonesSize, vk::BufferUsageFlagBits::eStorageBuffer);
-        f.skinned = r.createBuffer(
-            vertices.size() * sizeof(GpuSkinnedVertex),
-            vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eVertexBuffer,
-            nullptr, /*hostVisible=*/false);
-        f.skinDescriptors = std::move(sets[i]);
-
-        std::array<vk::DescriptorBufferInfo, 3> buffers{
-            vk::DescriptorBufferInfo(*f.bones.buffer, 0, VK_WHOLE_SIZE),
-            vk::DescriptorBufferInfo(*r.sources.buffer, 0, VK_WHOLE_SIZE),
-            vk::DescriptorBufferInfo(*f.skinned.buffer, 0, VK_WHOLE_SIZE),
-        };
-        r.device.updateDescriptorSets(vk::WriteDescriptorSet(
-            *f.skinDescriptors, 0, 0, vk::DescriptorType::eStorageBuffer, {}, buffers), {});
-    }
+Renderer::Renderer(std::span<ScanoutTarget* const> targets, const AnimatedModel& model,
+                   std::span<const LineVertex> lines, const std::filesystem::path& shaderDir)
+    : impl_(std::make_unique<Impl>()) {
+    if (targets.empty()) throw std::runtime_error("no screens to draw on");
+    Impl& r = *impl_;
+    for (ScanoutTarget* target : targets) r.scanouts.emplace_back().target = target;
+    r.createInstance();
+    r.pickPhysicalDevice();
+    r.createDevice();
+    r.createScanouts();
+    r.createPipelines(shaderDir);
+    r.createResources(model, lines);
 }
 
 Renderer::~Renderer() {
     if (impl_ && *impl_->device) impl_->device.waitIdle();
 }
 
-glm::uvec2 Renderer::size() const {
-    return {impl_->extent.width, impl_->extent.height};
+glm::uvec2 Renderer::size(uint32_t target) const {
+    const Impl& r = *impl_;
+    if (r.window || target >= r.scanouts.size()) return {r.extent.width, r.extent.height};
+    return {r.scanouts[target].extent.width, r.scanouts[target].extent.height};
 }
 
 void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4> bones) {
@@ -577,41 +776,60 @@ void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4>
     Frame& frame = r.frames[r.frameIndex];
     (void)r.device.waitForFences(*frame.inFlight, VK_TRUE, std::numeric_limits<uint64_t>::max());
 
-    // Some platforms (Wayland) never report the swapchain out of date on resize
-    int width = 0, height = 0;
-    glfwGetFramebufferSize(r.window, &width, &height);
-    if (uint32_t(width) != r.extent.width || uint32_t(height) != r.extent.height) {
-        r.createSwapchain();
-        return;
-    }
+    uint32_t imageIndex = 0;
+    if (r.window) {
+        // Some platforms (Wayland) never report the swapchain out of date on resize
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(r.window, &width, &height);
+        if (uint32_t(width) != r.extent.width || uint32_t(height) != r.extent.height) {
+            r.createSwapchain();
+            return;
+        }
 
-    uint32_t imageIndex;
-    try {
-        auto [result, index] = r.swapchain.acquireNextImage(
-            std::numeric_limits<uint64_t>::max(), *frame.imageAvailable);
-        imageIndex = index;
-    } catch (const vk::OutOfDateKHRError&) {
-        r.createSwapchain();
-        return;
+        try {
+            auto [result, index] = r.swapchain.acquireNextImage(
+                std::numeric_limits<uint64_t>::max(), *frame.imageAvailable);
+            imageIndex = index;
+        } catch (const vk::OutOfDateKHRError&) {
+            r.createSwapchain();
+            return;
+        }
     }
+    for (Scanout& s : r.scanouts) s.current = s.target->acquire();
     r.device.resetFences(*frame.inFlight);
 
     std::memcpy(frame.bones.mapped, bones.data(),
                 std::min<size_t>(bones.size(), r.boneCount) * sizeof(glm::mat4));
     r.recordCommands(frame, imageIndex, views);
 
-    vk::PipelineStageFlags waitStage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
-    vk::Semaphore signal = *r.renderFinished[imageIndex];
     vk::CommandBuffer cmd = *frame.cmd;
-    vk::Semaphore wait = *frame.imageAvailable;
-    r.queue.submit(vk::SubmitInfo(wait, waitStage, cmd, signal), *frame.inFlight);
+    if (r.window) {
+        vk::PipelineStageFlags waitStage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+        vk::Semaphore signal = *r.renderFinished[imageIndex];
+        vk::Semaphore wait = *frame.imageAvailable;
+        r.queue.submit(vk::SubmitInfo(wait, waitStage, cmd, signal), *frame.inFlight);
 
-    vk::SwapchainKHR swapchain = *r.swapchain;
-    try {
-        vk::Result result = r.queue.presentKHR(vk::PresentInfoKHR(signal, swapchain, imageIndex));
-        if (result == vk::Result::eSuboptimalKHR) r.createSwapchain();
-    } catch (const vk::OutOfDateKHRError&) {
-        r.createSwapchain();
+        vk::SwapchainKHR swapchain = *r.swapchain;
+        try {
+            vk::Result result = r.queue.presentKHR(vk::PresentInfoKHR(signal, swapchain, imageIndex));
+            if (result == vk::Result::eSuboptimalKHR) r.createSwapchain();
+        } catch (const vk::OutOfDateKHRError&) {
+            r.createSwapchain();
+        }
+    } else {
+        vk::SubmitInfo submit;
+        submit.setCommandBuffers(cmd);
+        r.queue.submit(submit, *frame.inFlight);
+
+        // A screen shows whatever is in its buffer, so the frame has to be finished first
+        (void)r.device.waitForFences(*frame.inFlight, VK_TRUE, std::numeric_limits<uint64_t>::max());
+        for (Scanout& s : r.scanouts) {
+            if (!s.imported) {
+                std::memcpy(s.target->mapBuffer(s.current), s.buffers[0].mapped,
+                            size_t(s.pitch) * s.extent.height);
+            }
+            s.target->present(s.current);
+        }
     }
 
     r.frameIndex = (r.frameIndex + 1) % kFramesInFlight;

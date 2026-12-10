@@ -65,12 +65,31 @@ FetchContent_MakeAvailable(ufbx)
 add_library(ufbx STATIC ${ufbx_SOURCE_DIR}/ufbx.c)
 target_include_directories(ufbx PUBLIC ${ufbx_SOURCE_DIR})
 
+# libdrm (Linux only, optional): draws straight onto the screens through KMS
+# when there's no desktop, e.g. HDMI and the MIPI panel on a headless Pi
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(DRM QUIET IMPORTED_TARGET libdrm)
+    endif()
+    if(NOT DRM_FOUND)
+        message(STATUS "libdrm not found (apt install libdrm-dev): building without KMS, window only")
+    endif()
+endif()
+
 # ---- App --------------------------------------------------------------------
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
+if(NOT DRM_FOUND)
+    list(FILTER SOURCES EXCLUDE REGEX "/video_out/kms-display\\.cpp$")
+endif()
 add_executable(cube ${SOURCES})
 
 target_include_directories(cube PRIVATE src)
 target_link_libraries(cube PRIVATE Vulkan::Vulkan glfw glm::glm ufbx)
+if(DRM_FOUND)
+    target_link_libraries(cube PRIVATE PkgConfig::DRM)
+    target_compile_definitions(cube PRIVATE CUBE_KMS)
+endif()
 target_compile_definitions(cube PRIVATE
     # Radians everywhere, and Vulkan's 0..1 depth range instead of OpenGL's -1..1
     GLM_FORCE_RADIANS

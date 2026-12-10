@@ -14,8 +14,11 @@ Install the tools and libraries (once):
 
 ```
 sudo apt install -y g++ make cmake git pkg-config libvulkan-dev vulkan-tools \
-    glslang-tools vulkan-validationlayers mesa-vulkan-drivers libglfw3-dev libglm-dev
+    glslang-tools vulkan-validationlayers mesa-vulkan-drivers libglfw3-dev libglm-dev \
+    libdrm-dev
 ```
+
+`libdrm-dev` is optional: without it the app builds with only the window mode.
 
 Configure (once per build type), then build with `make`:
 
@@ -39,6 +42,26 @@ Test with test fbx, this came from ufbx sample data.
 ```
 app/outputs/debug/cube test.fbx
 ```
+
+## Headless Raspberry Pi (no desktop)
+
+Without a desktop (`DISPLAY` and `WAYLAND_DISPLAY` unset, e.g. over SSH) the app
+draws straight onto every connected screen through KMS: HDMI and the MIPI panel.
+`--kms` / `--window` force one mode or the other.
+
+```
+sudo usermod -aG video,render $USER    # once, then log in again
+cd outputs/release && ./cube ../../test.fbx
+```
+
+- Square screens (the cube's panels) each show one face, +x, +y, -z, in the order
+  they're found; any other screen (a monitor) shows the overview. The start-up
+  output lists which screen shows what.
+- Nothing else may be driving the screens: stop the desktop first if one is
+  running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
+- Each screen line in the output says whether the GPU writes into the screen's
+  buffers directly, or the CPU copies each frame (slower, used if sharing the
+  buffers with the GPU fails).
 
 ## Windows
 
