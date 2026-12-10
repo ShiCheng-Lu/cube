@@ -16,16 +16,22 @@ struct Face {
     glm::vec3 upperLeft;
 };
 
-// The three displays meet at the corner (0, 0, 0). The two side panels stand
-// upright (+y is up) and the top panel's lower edge is the one it shares with
+// The three displays' planes meet at the corner (0, 0, 0). The two side panels
+// stand upright (+y is up) and the top panel's lower edge is the one nearest
 // the -z panel. Seen from outside, the +x panel is left of the shared vertical
-// edge and the -z panel right of it.
+// edge and the -z panel right of it. (How each panel is actually mounted is
+// handled per screen by the --rotate defaults in main.cpp.)
 //
-// TODO: match these to how each panel is physically mounted (which edge is its
-// first scanline): swapping corners here rotates/flips that display's image.
-const Face kFaceX{{0, -1, 1}, {0, -1, 0}, {0, 0, 1}};
-const Face kFaceY{{0, 0, 0}, {-1, 0, 0}, {0, 0, 1}};
-const Face kFaceZ{{0, -1, 0}, {-1, -1, 0}, {0, 0, 0}};
+// The bezels keep the pictures off the shared edges: on every panel the
+// picture spans 5.6 mm to 97 mm from the two edges it shares with the others.
+// One cube unit is 97 mm.
+constexpr float kCubeMm = 97.0f;
+constexpr float kIn = 5.6f / kCubeMm;    // picture's edge nearest the shared corner
+constexpr float kOut = 97.0f / kCubeMm;  // its far edge
+
+const Face kFaceX{{0, -kOut, kOut}, {0, -kOut, kIn}, {0, -kIn, kOut}};
+const Face kFaceY{{-kIn, 0, kIn}, {-kOut, 0, kIn}, {-kIn, 0, kOut}};
+const Face kFaceZ{{-kIn, -kOut, 0}, {-kOut, -kOut, 0}, {-kIn, -kIn, 0}};
 
 /**
  * @brief off-axis perspective through a rectangular screen from an arbitrary

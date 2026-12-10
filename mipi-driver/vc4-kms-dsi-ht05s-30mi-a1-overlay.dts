@@ -1,8 +1,6 @@
 /dts-v1/;
 /plugin/;
 
-#include <dt-bindings/gpio/gpio.h>
-
 / {
 	compatible = "brcm,bcm2712";
 
@@ -25,7 +23,7 @@
 			panel: panel@0 {
 				compatible = "custom,ht05s-30mi-a1";
 				reg = <0>;
-				reset-gpios = <&rp1_gpio 46 GPIO_ACTIVE_LOW>;
+				reset-gpios = <&rp1_gpio 46 1>; /* 1 means active low */
 
 				port {
 					panel_in: endpoint {

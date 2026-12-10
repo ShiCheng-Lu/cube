@@ -46,8 +46,9 @@ public:
         glm::mat4 viewProj;           // world -> clip
         glm::mat4 model{1.0f};        // model -> world, for the animated model only
         glm::ivec4 rect{0};           // x, y, width, height in pixels, from the top-left
-        bool lines = false;           // draw the overlay lines on top
+        bool lines = false;           // draw the overlay lines on top of everything
         uint32_t target = 0;          // which screen (index into the targets); 0 for the window
+        bool mesh = true;             // draw the scene: the model and the scene lines (off: only the overlay)
     };
 
     /// overlay line endpoints in world space, two per line
@@ -56,12 +57,15 @@ public:
         glm::vec3 color;
     };
 
-    /// `shaderDir` holds the compiled shaders (skin.comp.spv, mesh.*.spv, line.*.spv)
-    Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> lines,
-             const std::filesystem::path& shaderDir);
+    /// `sceneLines` are part of the scene, hidden behind the model like any
+    /// geometry; `overlay` lines are drawn on top of everything, in views with
+    /// `lines` set. `shaderDir` holds the compiled shaders (skin.comp.spv, mesh.*.spv, line.*.spv).
+    Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> sceneLines,
+             std::span<const LineVertex> overlay, const std::filesystem::path& shaderDir);
     /// draw onto these screens instead of a window; they must outlive the renderer
     Renderer(std::span<ScanoutTarget* const> targets, const AnimatedModel& model,
-             std::span<const LineVertex> lines, const std::filesystem::path& shaderDir);
+             std::span<const LineVertex> sceneLines, std::span<const LineVertex> overlay,
+             const std::filesystem::path& shaderDir);
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
