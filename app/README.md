@@ -15,10 +15,11 @@ Install the tools and libraries (once):
 ```
 sudo apt install -y g++ make cmake git pkg-config libvulkan-dev vulkan-tools \
     glslang-tools vulkan-validationlayers mesa-vulkan-drivers libglfw3-dev libglm-dev \
-    libdrm-dev
+    libdrm-dev libcamera-dev
 ```
 
-`libdrm-dev` is optional: without it the app builds with only the window mode.
+`libdrm-dev` and `libcamera-dev` are optional: without libdrm the app builds with
+only the window mode, without libcamera it builds without the camera.
 
 Configure (once per build type), then build with `make`:
 
@@ -69,6 +70,46 @@ cd outputs/release && ./cube ../../test.fbx
   counter-clockwise, for a panel mounted that way, e.g. `--rotate DSI-1=180`.
 - Nothing else may be driving the screens: stop the desktop first if one is
   running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
+- `--camera-preview` shows the camera (e.g. on CSI-0) on every screen instead of
+  the model, to check it works; no model file needed:
+  `./cube --camera-preview`. The start-up output lists the cameras libcamera
+  found (`--camera <index>` picks another one) and the frame size it chose, then
+  the frame rate every 5 s. Each screen shows the middle of the picture, turned
+  like that screen's other pictures. If no camera is listed, check
+  `rpicam-hello --list-cameras` first. Nothing else may be using the camera.
+- Face detection: built in when libcamera is found (or with
+  `-DCUBE_FACE_DETECTION=ON`; `OFF` to leave it out). CMake downloads
+  TensorFlow Lite and MediaPipe's BlazeFace model (FaceDetector, short range);
+  the model goes to `models/` next to the executable. TensorFlow Lite is built
+  from source the first time, which takes a while (expect 20-40 min on a Pi 5).
+  `--camera-preview` then marks the face found: box green, the person's right
+  eye red, left eye blue, and prints every 5 s how often a face was found, the
+  detection time, and where the eye is in the cube's space.
+- Eye tracking: with face detection built in, the app follows the viewer's
+  eyes with the camera, so each panel shows the cube from where they stand;
+  while nobody is seen it keeps the last eye position (`--no-track` turns it
+  off). The camera is taken to sit at the corner the three panels share,
+  looking out along the cube's diagonal with the top of its picture toward the
+  TOP panel, behind a 160 degree fisheye lens; distance comes from the angle
+  between the eyes (63 mm apart on average). To calibrate, run
+  `--camera-preview` and compare the printed eye position with a tape measure:
+  `--camera-roll <degrees>` if the camera is turned, `--camera-fov <degrees>`
+  if distances are off (bigger FOV: nearer).
+- The camera runs at 1296 x 972, the OV5647's (Zero Spy Camera's) full view
+  at 30+ fps; frame times are capped at 33 ms, so in dim light it turns up the
+  gain rather than dropping below 30 fps. Its full resolution (2592 x 1944)
+  manages only 15 fps, a limit of the sensor itself. Range comes instead from
+  searching the picture in smaller and smaller squares (spread over several
+  frames while nobody is followed): in tests faces down to about 24 px wide
+  were found, about 3.5 m from the 160 degree lens; distance gets noisier
+  toward that (the eyes are only ~10 px apart), the direction much less so.
+- Searching (nobody followed) runs 4 detectors side by side at low priority,
+  so the renderer always comes first: flat out for 10 s after starting and 5 s
+  after losing someone, otherwise only when the picture has changed since the
+  last full search found nothing, and then at most every half second. An empty,
+  still room costs next to nothing; following one face is one small detection
+  a frame. `--camera-preview` prints how its frames split between following,
+  searching and idle.
 - Each screen line in the output says whether the GPU writes into the screen's
   buffers directly, or the CPU copies each frame (slower, used if sharing the
   buffers with the GPU fails).

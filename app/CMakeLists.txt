@@ -71,16 +71,66 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig QUIET)
     if(PKG_CONFIG_FOUND)
         pkg_check_modules(DRM QUIET IMPORTED_TARGET libdrm)
+        # libcamera (optional): the Pi camera, e.g. on CSI-0
+        pkg_check_modules(LIBCAMERA QUIET IMPORTED_TARGET libcamera)
     endif()
     if(NOT DRM_FOUND)
         message(STATUS "libdrm not found (apt install libdrm-dev): building without KMS, window only")
     endif()
+    if(NOT LIBCAMERA_FOUND)
+        message(STATUS "libcamera not found (apt install libcamera-dev): building without the camera")
+    endif()
+endif()
+
+# Face detection (optional, on by default with the camera): MediaPipe's
+# BlazeFace model run with TensorFlow Lite, both downloaded. TensorFlow Lite is
+# built from source the first time, which takes a while (20-40 min on a Pi 5).
+if(LIBCAMERA_FOUND)
+    set(CUBE_FACE_DETECTION_DEFAULT ON)
+else()
+    set(CUBE_FACE_DETECTION_DEFAULT OFF)
+endif()
+option(CUBE_FACE_DETECTION "Face detection with TensorFlow Lite" ${CUBE_FACE_DETECTION_DEFAULT})
+if(CUBE_FACE_DETECTION)
+    set(TFLITE_ENABLE_XNNPACK ON CACHE BOOL "" FORCE)   # fast CPU kernels (NEON on the Pi)
+    set(TFLITE_ENABLE_GPU OFF CACHE BOOL "" FORCE)
+    # Populated by hand so only what the app uses gets built (EXCLUDE_FROM_ALL),
+    # not TensorFlow Lite's tools and examples
+    FetchContent_Populate(tensorflow
+        URL      https://github.com/tensorflow/tensorflow/archive/refs/tags/v2.22.0.tar.gz
+        URL_HASH SHA256=9e46fa040ad7f960555679515b189ba2b342fd4c96517c952eee490b0eb52a91
+        SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/tensorflow-src
+        BINARY_DIR ${FETCHCONTENT_BASE_DIR}/tensorflow-build
+        SUBBUILD_DIR ${FETCHCONTENT_BASE_DIR}/tensorflow-subbuild)
+    # Without this TensorFlow Lite downloads a second, unpinned copy of TensorFlow
+    set(TENSORFLOW_SOURCE_DIR "${FETCHCONTENT_BASE_DIR}/tensorflow-src" CACHE PATH "" FORCE)
+    add_subdirectory(${FETCHCONTENT_BASE_DIR}/tensorflow-src/tensorflow/lite
+                     ${FETCHCONTENT_BASE_DIR}/tensorflow-build EXCLUDE_FROM_ALL)
+    # Its headers as system headers, so they don't trip the app's warnings
+    get_target_property(TFLITE_INCLUDES tensorflow-lite INTERFACE_INCLUDE_DIRECTORIES)
+    set_target_properties(tensorflow-lite PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${TFLITE_INCLUDES}")
+
+    # MediaPipe FaceDetector's model: BlazeFace short range (faces within ~2 m)
+    set(FACE_MODEL "${CMAKE_BINARY_DIR}/models/blaze_face_short_range.tflite")
+    file(DOWNLOAD
+        https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+        "${FACE_MODEL}"
+        EXPECTED_HASH SHA256=b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f)
 endif()
 
 # ---- App --------------------------------------------------------------------
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 if(NOT DRM_FOUND)
-    list(FILTER SOURCES EXCLUDE REGEX "/video_out/kms-display\\.cpp$")
+    list(FILTER SOURCES EXCLUDE REGEX "/display/kms-display\\.cpp$")
+endif()
+if(NOT LIBCAMERA_FOUND)
+    list(FILTER SOURCES EXCLUDE REGEX "/camera/")
+endif()
+if(NOT CUBE_FACE_DETECTION)
+    list(FILTER SOURCES EXCLUDE REGEX "/tracking/")
+endif()
+if(NOT LIBCAMERA_FOUND)
+    list(FILTER SOURCES EXCLUDE REGEX "/tracking/eye-tracker\\.cpp$")
 endif()
 add_executable(cube ${SOURCES})
 
@@ -89,6 +139,19 @@ target_link_libraries(cube PRIVATE Vulkan::Vulkan glfw glm::glm ufbx)
 if(DRM_FOUND)
     target_link_libraries(cube PRIVATE PkgConfig::DRM)
     target_compile_definitions(cube PRIVATE CUBE_KMS)
+endif()
+if(LIBCAMERA_FOUND)
+    target_link_libraries(cube PRIVATE PkgConfig::LIBCAMERA)
+    target_compile_definitions(cube PRIVATE CUBE_CAMERA)
+endif()
+if(CUBE_FACE_DETECTION)
+    target_link_libraries(cube PRIVATE tensorflow-lite)
+    target_compile_definitions(cube PRIVATE CUBE_FACE_DETECTION)
+    # next to the executable, in models/
+    add_custom_command(TARGET cube POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:cube>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FACE_MODEL}" "$<TARGET_FILE_DIR:cube>/models/blaze_face_short_range.tflite"
+        VERBATIM)
 endif()
 target_compile_definitions(cube PRIVATE
     # Radians everywhere, and Vulkan's 0..1 depth range instead of OpenGL's -1..1

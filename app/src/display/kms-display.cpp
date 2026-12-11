@@ -1,4 +1,4 @@
-#include "video_out/kms-display.hpp"
+#include "display/kms-display.hpp"
 
 #include <drm_fourcc.h>
 #include <xf86drm.h>
