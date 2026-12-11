@@ -132,7 +132,8 @@ struct Renderer::Impl {
     vk::raii::Pipeline skinPipeline{nullptr};
     vk::raii::PipelineLayout meshPipelineLayout{nullptr};   // shared by the line pipeline
     vk::raii::Pipeline meshPipeline{nullptr};
-    vk::raii::Pipeline linePipeline{nullptr};
+    vk::raii::Pipeline linePipeline{nullptr};        // overlay: on top of everything
+    vk::raii::Pipeline sceneLinePipeline{nullptr};   // depth-tested like the model
     vk::raii::DescriptorPool descriptorPool{nullptr};
     vk::raii::CommandPool commandPool{nullptr};
 
@@ -141,6 +142,8 @@ struct Renderer::Impl {
     Buffer indices;
     Buffer lines;
     uint32_t lineVertexCount = 0;
+    Buffer sceneLines;
+    uint32_t sceneLineVertexCount = 0;
     uint32_t vertexCount = 0;
     uint32_t indexCount = 0;
     uint32_t boneCount = 0;
@@ -153,7 +156,8 @@ struct Renderer::Impl {
     void createDevice();
     void createSwapchain();
     void createScanouts();
-    void createResources(const AnimatedModel& model, std::span<const LineVertex> lines);
+    void createResources(const AnimatedModel& model, std::span<const LineVertex> sceneLines,
+                         std::span<const LineVertex> overlay);
     Image createImage(vk::Extent2D size, vk::Format format, vk::ImageUsageFlags usage,
                       vk::ImageAspectFlags aspect);
     Buffer importBuffer(int fd, vk::DeviceSize size);
@@ -498,6 +502,9 @@ void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
     linePipeline = createGraphicsPipeline(shaderDir, "line.vert.spv", "line.frag.spv",
                                           vk::PipelineVertexInputStateCreateInfo({}, lineBinding, lineAttributes),
                                           vk::PrimitiveTopology::eLineList, false);
+    sceneLinePipeline = createGraphicsPipeline(shaderDir, "line.vert.spv", "line.frag.spv",
+                                               vk::PipelineVertexInputStateCreateInfo({}, lineBinding, lineAttributes),
+                                               vk::PrimitiveTopology::eLineList, true);
 }
 
 vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
@@ -605,10 +612,20 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
     cmd.bindVertexBuffers(0, {*frames[frameIndex].skinned.buffer, *colors.buffer}, {0, 0});
     cmd.bindIndexBuffer(*indices.buffer, 0, vk::IndexType::eUint32);
     for (const View& view : views) {
-        if (!setView(view)) continue;
+        if (!view.mesh || !setView(view)) continue;
         cmd.pushConstants<glm::mat4>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
                                      view.viewProj * view.model);
         cmd.drawIndexed(indexCount, 1, 0, 0, 0);
+    }
+
+    if (sceneLineVertexCount > 0) {
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *sceneLinePipeline);
+        cmd.bindVertexBuffers(0, *sceneLines.buffer, {0});
+        for (const View& view : views) {
+            if (!view.mesh || !setView(view)) continue;
+            cmd.pushConstants<glm::mat4>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, view.viewProj);
+            cmd.draw(sceneLineVertexCount, 1, 0, 0);
+        }
     }
 
     if (lineVertexCount > 0) {
@@ -673,7 +690,8 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
     cmd.end();
 }
 
-void Renderer::Impl::createResources(const AnimatedModel& model, std::span<const LineVertex> lineVertices) {
+void Renderer::Impl::createResources(const AnimatedModel& model, std::span<const LineVertex> sceneLineVertices,
+                                     std::span<const LineVertex> lineVertices) {
     // Split the model's vertices into what skinning needs and what drawing needs
     const auto& vertices = model.vertices();
     const auto& modelIndices = model.indices();
@@ -694,6 +712,11 @@ void Renderer::Impl::createResources(const AnimatedModel& model, std::span<const
     if (!lineVertices.empty()) {
         lines = createBuffer(lineVertices.size_bytes(), vk::BufferUsageFlagBits::eVertexBuffer, lineVertices.data());
         lineVertexCount = uint32_t(lineVertices.size());
+    }
+    if (!sceneLineVertices.empty()) {
+        sceneLines = createBuffer(sceneLineVertices.size_bytes(), vk::BufferUsageFlagBits::eVertexBuffer,
+                                  sceneLineVertices.data());
+        sceneLineVertexCount = uint32_t(sceneLineVertices.size());
     }
     vertexCount = uint32_t(vertices.size());
     indexCount = uint32_t(modelIndices.size());
@@ -734,8 +757,8 @@ void Renderer::Impl::createResources(const AnimatedModel& model, std::span<const
     }
 }
 
-Renderer::Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> lines,
-                   const std::filesystem::path& shaderDir)
+Renderer::Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<const LineVertex> sceneLines,
+                   std::span<const LineVertex> lines, const std::filesystem::path& shaderDir)
     : impl_(std::make_unique<Impl>()) {
     Impl& r = *impl_;
     r.window = window;
@@ -744,11 +767,12 @@ Renderer::Renderer(GLFWwindow* window, const AnimatedModel& model, std::span<con
     r.createDevice();
     r.createSwapchain();
     r.createPipelines(shaderDir);
-    r.createResources(model, lines);
+    r.createResources(model, sceneLines, lines);
 }
 
 Renderer::Renderer(std::span<ScanoutTarget* const> targets, const AnimatedModel& model,
-                   std::span<const LineVertex> lines, const std::filesystem::path& shaderDir)
+                   std::span<const LineVertex> sceneLines, std::span<const LineVertex> lines,
+                   const std::filesystem::path& shaderDir)
     : impl_(std::make_unique<Impl>()) {
     if (targets.empty()) throw std::runtime_error("no screens to draw on");
     Impl& r = *impl_;
@@ -758,7 +782,7 @@ Renderer::Renderer(std::span<ScanoutTarget* const> targets, const AnimatedModel&
     r.createDevice();
     r.createScanouts();
     r.createPipelines(shaderDir);
-    r.createResources(model, lines);
+    r.createResources(model, sceneLines, lines);
 }
 
 Renderer::~Renderer() {

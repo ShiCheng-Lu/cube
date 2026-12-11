@@ -23,6 +23,9 @@ struct ProjectionMatrices {
  * render.cpp for which corner is which). Anything in front of the glass is
  * clipped, and so is anything farther than `far` from the eye.
  *
+ * The pictures don't reach the cube's edges: each starts 5.6 mm (of a 97 mm
+ * cube unit) from the edges it shares with the others, behind the bezels.
+ *
  * `eye` is in the same units as the cube (edge length 1) and should be on the
  * outside of all three faces (x > 0, y > 0, z < 0) to see all of them.
  */

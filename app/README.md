@@ -54,9 +54,19 @@ sudo usermod -aG video,render $USER    # once, then log in again
 cd outputs/release && ./cube ../../test.fbx
 ```
 
-- Square screens (the cube's panels) each show one face, +x, +y, -z, in the order
-  they're found; any other screen (a monitor) shows the overview. The start-up
-  output lists which screen shows what.
+- By default HDMI-A-2 shows LEFT (+x) and HDMI-A-1 shows RIGHT (-z), turned
+  270 degrees (90 clockwise); DSI-2 (the top panel) is turned 180 degrees. Other
+  square screens get the faces left over (TOP, +y) and any
+  other screen (a monitor) shows the overview. Change the defaults in
+  `kDefaultFaces` / `kDefaultRotations` in `src/main.cpp`. The start-up output
+  lists which screen shows what.
+- `--identify` shows each screen's face and connector name instead of the scene,
+  with an arrow to the corner the three panels share: mount each panel so all
+  three arrows meet there. Fix the order with the connector names it shows:
+  `./cube --identify --top DSI-1 --left HDMI-A-1 --right HDMI-A-2 ../../test.fbx`
+  (then the same options without `--identify`).
+- `--rotate <screen>=<degrees>` turns a screen's picture 90, 180 or 270 degrees
+  counter-clockwise, for a panel mounted that way, e.g. `--rotate DSI-1=180`.
 - Nothing else may be driving the screens: stop the desktop first if one is
   running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
 - Each screen line in the output says whether the GPU writes into the screen's

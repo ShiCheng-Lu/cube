@@ -1,5 +1,6 @@
 #include "render/fbx-loader.hpp"
 #include "render/render.hpp"
+#include "render/stroke-text.hpp"
 #include "render/vulkan.hpp"
 #include "video_out/window-display.hpp"
 #ifdef CUBE_KMS
@@ -8,6 +9,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -19,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -32,12 +35,17 @@ struct Scene {
     glm::mat4 assembled;        // of the whole cube, for the overview
 };
 
-Scene sceneAt(double time) {
-    // Until the camera tracks a real eye, sway a fake one around the
-    // corner the three displays share (staying where all three are visible)
-    float angle = glm::radians(45.0f) + glm::radians(30.0f) * std::sin(float(time) * 0.5f);
-    float height = 1.2f + 0.6f * std::sin(float(time) * 0.31f);
-    glm::vec3 eye = 2.5f * glm::normalize(glm::vec3(std::cos(angle), height, -std::sin(angle)));
+// Until the camera tracks a real eye, it's fixed straight out from the corner
+// the three displays share: halfway between the side panels, this far above
+// the horizontal, this far from the corner (in cube units, 97 mm). The cube's
+// diagonal, where all three panels look the same size, is 35.3 degrees up.
+constexpr float kEyeElevation = glm::radians(60.0f);
+constexpr float kEyeDistance = 2.5f;
+
+Scene sceneAt() {
+    glm::vec3 eye = kEyeDistance * glm::vec3(std::cos(kEyeElevation) * glm::normalize(glm::vec2(1.0f, -1.0f)).x,
+                                             std::sin(kEyeElevation),
+                                             std::cos(kEyeElevation) * glm::normalize(glm::vec2(1.0f, -1.0f)).y);
 
     // What the eye sees of the whole cube: a plain perspective aimed at
     // its center, wide enough to fit the cube's bounding sphere
@@ -47,36 +55,128 @@ Scene sceneAt(double time) {
             glm::perspective(fov, 1.0f, 0.05f, 20.0f) * glm::lookAt(eye, cubeCenter, glm::vec3(0.0f, 1.0f, 0.0f))};
 }
 
-/// Top-left: the assembled view with the panels outlined. The rest is the
-/// unfolded cube: +x and -z side by side, +y on top of -z (the edge they share)
-void addOverview(std::vector<Renderer::View>& views, const Scene& scene, const glm::mat4& model,
-                 glm::uvec2 size, uint32_t target) {
-    glm::ivec2 area(size);
-    int tile = glm::min(area.x / 2, area.y / 2);
-    glm::ivec2 origin = (area - 2 * tile) / 2;
-    views.push_back({scene.assembled, model, {origin.x, origin.y, tile, tile}, true, target});
-    views.push_back({scene.faces.x, model, {origin.x, origin.y + tile, tile, tile}, false, target});
-    views.push_back({scene.faces.z, model, {origin.x + tile, origin.y + tile, tile, tile}, false, target});
-    views.push_back({scene.faces.y, model, {origin.x + tile, origin.y, tile, tile}, false, target});
-}
-
-/// what one screen shows: a face of the cube, or the overview
+/// what one screen shows: a face of the cube, or the overview. Seen from
+/// outside, +x is the left panel, -z the right one and +y the top.
 enum class Show { FaceX, FaceY, FaceZ, Overview };
 
 const char* showName(Show show) {
     switch (show) {
-    case Show::FaceX: return "+x face";
-    case Show::FaceY: return "+y face";
-    case Show::FaceZ: return "-z face";
-    default: return "overview";
+    case Show::FaceX: return "LEFT";
+    case Show::FaceY: return "TOP";
+    case Show::FaceZ: return "RIGHT";
+    default: return "OVERVIEW";
     }
+}
+
+/// the outline color of each face: +x red, +y green, -z blue
+glm::vec3 showColor(Show show) {
+    switch (show) {
+    case Show::FaceX: return {1.0f, 0.3f, 0.3f};
+    case Show::FaceY: return {0.3f, 1.0f, 0.3f};
+    case Show::FaceZ: return {0.3f, 0.5f, 1.0f};
+    default: return {0.9f, 0.9f, 0.9f};
+    }
+}
+
+/// Where the overview's tiles go: [0] the assembled view top-left, then the
+/// unfolded cube: [1] +x and [2] -z side by side, [3] +y on top of -z (the edge they share)
+std::array<glm::ivec4, 4> overviewTiles(glm::uvec2 size) {
+    glm::ivec2 area(size);
+    int tile = glm::min(area.x / 2, area.y / 2);
+    glm::ivec2 o = (area - 2 * tile) / 2;
+    return {glm::ivec4(o.x, o.y, tile, tile), glm::ivec4(o.x, o.y + tile, tile, tile),
+            glm::ivec4(o.x + tile, o.y + tile, tile, tile), glm::ivec4(o.x + tile, o.y, tile, tile)};
+}
+
+/// which way, on a panel's screen, is the corner all three panels share
+/// (-1 or 1 on each axis; y up)
+glm::vec2 sharedCornerDirection(Show show) {
+    PanelCorners panels = panelCorners();
+    const std::array<glm::vec3, 4>& corners = show == Show::FaceX ? panels.x
+                                            : show == Show::FaceY ? panels.y
+                                                                  : panels.z;
+    // lower-left, lower-right, upper-right, upper-left; the shared corner is the origin
+    const std::array<glm::vec2, 4> directions{glm::vec2(-1, -1), glm::vec2(1, -1), glm::vec2(1, 1), glm::vec2(-1, 1)};
+    size_t nearest = 0;
+    for (size_t i = 1; i < corners.size(); ++i) {
+        if (glm::length(corners[i]) < glm::length(corners[nearest])) nearest = i;
+    }
+    return directions[nearest];
+}
+
+/// --identify: a label drawn with lines on its own 60 x 60 patch of the z = 0
+/// plane (patches 100 apart), returning the projection that fills a screen with
+/// it: a border, the face's name, the screen's name, and for a face an arrow to
+/// the corner the three panels share
+glm::mat4 addLabel(std::vector<Renderer::LineVertex>& lines, int index, Show show, const std::string& screen) {
+    float x0 = float(index) * 100.0f;
+    glm::vec2 center(x0 + 30.0f, 30.0f);
+    glm::vec3 color = showColor(show);
+    glm::vec3 grey(0.7f);
+
+    std::array<glm::vec2, 4> border{glm::vec2(x0 + 1, 1), glm::vec2(x0 + 59, 1), glm::vec2(x0 + 59, 59),
+                                    glm::vec2(x0 + 1, 59)};
+    for (size_t i = 0; i < border.size(); ++i) addThickLine(lines, border[i], border[(i + 1) % 4], 0.8f, color);
+
+    addText(lines, showName(show), center, 10.0f, 46.0f, color);
+
+    float subtitleY = 12.0f;
+    if (show != Show::Overview) {
+        glm::vec2 direction = sharedCornerDirection(show);
+        glm::vec2 unit = glm::normalize(direction);
+        glm::vec2 tail = center + unit * 16.0f;
+        glm::vec2 tip = center + unit * 37.0f;
+        glm::vec2 side(-unit.y, unit.x);
+        addThickLine(lines, tail, tip, 1.5f, color);
+        addThickLine(lines, tip, tip - unit * 7.0f + side * 5.0f, 1.5f, color);
+        addThickLine(lines, tip, tip - unit * 7.0f - side * 5.0f, 1.5f, color);
+        if (direction.y < 0) subtitleY = 48.0f;   // keep clear of the arrow
+    }
+    addText(lines, screen, {center.x, subtitleY}, 4.0f, 30.0f, grey);
+
+    return glm::ortho(x0, x0 + 60.0f, 0.0f, 60.0f, -1.0f, 1.0f);
+}
+
+// How the cube's screens are wired and mounted: which connector shows which
+// face, and which panels are mounted turned. Faces not listed here go to the
+// other square screens; --top/--left/--right and --rotate override these.
+const std::array<const char*, 3> kDefaultFaces{
+    "HDMI-A-2",   // LEFT  (+x)
+    nullptr,      // TOP   (+y): whichever square screen is left over
+    "HDMI-A-1",   // RIGHT (-z)
+};
+// degrees counter-clockwise
+const std::array<std::pair<const char*, int>, 2> kDefaultRotations{{
+    {"HDMI-A-1", 270},   // RIGHT
+    {"DSI-2", 180},      // TOP
+}};
+
+/// turns a picture `degrees` counter-clockwise (0, 90, 180 or 270) around
+/// the middle of its view, applied after the view's projection
+glm::mat4 clipRotation(int degrees) {
+    glm::mat4 r(1.0f);
+    switch (degrees) {
+    case 90: r[0] = {0, 1, 0, 0}; r[1] = {-1, 0, 0, 0}; break;
+    case 180: r[0] = {-1, 0, 0, 0}; r[1] = {0, -1, 0, 0}; break;
+    case 270: r[0] = {0, -1, 0, 0}; r[1] = {1, 0, 0, 0}; break;
+    default: break;
+    }
+    return r;
 }
 
 void usage(const char* program) {
     std::fprintf(stderr,
-                 "usage: %s [--window | --kms] <model.fbx> [animation index]\n"
-                 "  --window  draw in a desktop window (the default with a desktop)\n"
-                 "  --kms     draw straight onto the screens, no desktop needed (the default without one)\n",
+                 "usage: %s [options] <model.fbx> [animation index]\n"
+                 "  --window        draw in a desktop window (the default with a desktop)\n"
+                 "  --kms           draw straight onto the screens, no desktop needed (the default without one)\n"
+                 "  --identify      show on each screen which face it is, with an arrow to the corner\n"
+                 "                  the three panels share (rotate each panel so they all meet there)\n"
+                 "  --top <screen>, --left <screen>, --right <screen>\n"
+                 "                  which screen (connector name, e.g. DSI-1, HDMI-A-1) shows which face;\n"
+                 "                  other square screens get the faces left over\n"
+                 "  --rotate <screen>=<degrees>\n"
+                 "                  turn that screen's picture 90, 180 or 270 degrees counter-clockwise,\n"
+                 "                  for a panel mounted that way (repeat for more screens)\n",
                  program);
 }
 
@@ -84,12 +184,41 @@ void usage(const char* program) {
 
 int main(int argc, char** argv) {
     std::optional<bool> kmsFlag;
+    bool identify = false;
+    std::array<std::string, 3> wanted;   // screen name per face, indexed by Show
+    std::vector<std::pair<std::string, int>> rotateOptions;   // screen name, degrees
     std::vector<const char*> args;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--kms") == 0) {
+        auto faceOption = [&](const char* option, Show face) {
+            if (std::strcmp(argv[i], option) != 0) return false;
+            if (i + 1 >= argc) throw std::invalid_argument(option);
+            wanted[size_t(face)] = argv[++i];
+            return true;
+        };
+        try {
+            if (faceOption("--top", Show::FaceY) || faceOption("--left", Show::FaceX) ||
+                faceOption("--right", Show::FaceZ)) {
+                continue;
+            }
+        } catch (const std::invalid_argument& e) {
+            std::fprintf(stderr, "%s needs a screen name\n", e.what());
+            return 1;
+        }
+        if (std::strcmp(argv[i], "--rotate") == 0) {
+            const char* value = i + 1 < argc ? argv[++i] : "";
+            const char* equals = std::strchr(value, '=');
+            int degrees = equals ? std::atoi(equals + 1) : -1;
+            if (!equals || equals == value || (degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270)) {
+                std::fprintf(stderr, "--rotate needs <screen>=<0|90|180|270>, e.g. --rotate DSI-1=180\n");
+                return 1;
+            }
+            rotateOptions.emplace_back(std::string(value, equals), degrees);
+        } else if (std::strcmp(argv[i], "--kms") == 0) {
             kmsFlag = true;
         } else if (std::strcmp(argv[i], "--window") == 0) {
             kmsFlag = false;
+        } else if (std::strcmp(argv[i], "--identify") == 0) {
+            identify = true;
         } else if (argv[i][0] == '-' && argv[i][1] == '-') {
             usage(argv[0]);
             return 1;
@@ -146,54 +275,150 @@ int main(int argc, char** argv) {
         outline(panels.y, {0.3f, 1.0f, 0.3f});
         outline(panels.z, {0.3f, 0.5f, 1.0f});
 
+        // The walls without a display, seen through the panels: the bottom,
+        // back-left (z = 1) and back-right (x = -1). Their edges are the 9 cube
+        // edges that don't touch the corner the displays share.
+        std::vector<Renderer::LineVertex> walls;
+        {
+            const glm::vec3 color(0.45f);
+            auto edge = [&](glm::vec3 a, glm::vec3 b) {
+                walls.push_back({a, color});
+                walls.push_back({b, color});
+            };
+            const glm::vec3 b00(0, -1, 0), b10(-1, -1, 0), b11(-1, -1, 1), b01(0, -1, 1);   // bottom corners
+            edge(b00, b10);   // bottom
+            edge(b10, b11);
+            edge(b11, b01);
+            edge(b01, b00);
+            edge(b10, {-1, 0, 0});   // uprights
+            edge(b11, {-1, 0, 1});
+            edge(b01, {0, 0, 1});
+            edge({-1, 0, 0}, {-1, 0, 1});   // tops of the back walls
+            edge({-1, 0, 1}, {0, 0, 1});
+        }
+
         // Declared before the renderer, which draws into them, so they outlive it
         std::optional<WindowDisplay> window;
 #ifdef CUBE_KMS
         std::vector<std::unique_ptr<KmsDisplay>> screens;
 #endif
-        std::vector<Show> shows;   // per screen
+        std::vector<Show> shows;            // per screen
+        std::vector<std::string> names;     // per screen
+        std::vector<ScanoutTarget*> targets;
         std::unique_ptr<Renderer> renderer;
 
         if (kms) {
 #ifdef CUBE_KMS
             screens = KmsDisplay::openAll();
             if (screens.empty()) throw std::runtime_error("no connected screens found in /dev/dri");
-
-            // Square screens are the cube's panels and get a face each, in the
-            // order found; anything else (a monitor) gets the overview
-            std::vector<ScanoutTarget*> targets;
-            int nextFace = 0;
             for (const auto& screen : screens) {
-                glm::uvec2 size = screen->size();
-                Show show = size.x == size.y && nextFace < 3 ? Show(nextFace++) : Show::Overview;
-                shows.push_back(show);
+                names.push_back(screen->name());
                 targets.push_back(screen.get());
-                std::printf("%s: %ux%u @ %.1f Hz, %s\n", screen->name().c_str(), size.x, size.y,
-                            screen->refreshRate(), showName(show));
             }
-            renderer = std::make_unique<Renderer>(targets, model, outlines, shaderDir);
-            std::printf("Ctrl+C to quit\n");
+
+            // Faces go to the screens named by --top/--left/--right, then to the
+            // other square screens (the cube's panels) in the order found;
+            // anything else (a monitor) shows the overview
+            shows.assign(screens.size(), Show::Overview);
+            std::array<bool, 3> assigned{};
+            for (size_t face = 0; face < wanted.size(); ++face) {
+                // A default stands unless that face or that screen was given on the command line
+                bool fromDefault = wanted[face].empty();
+                std::string name = wanted[face];
+                if (fromDefault && kDefaultFaces[face] &&
+                    std::find(wanted.begin(), wanted.end(), kDefaultFaces[face]) == wanted.end()) {
+                    name = kDefaultFaces[face];
+                }
+                if (name.empty()) continue;
+                auto found = std::find(names.begin(), names.end(), name);
+                if (found == names.end()) {
+                    if (!fromDefault) std::fprintf(stderr, "no connected screen named %s\n", name.c_str());
+                    continue;
+                }
+                shows[size_t(found - names.begin())] = Show(face);
+                assigned[face] = true;
+            }
+            for (size_t i = 0; i < screens.size(); ++i) {
+                glm::uvec2 size = screens[i]->size();
+                if (shows[i] != Show::Overview || size.x != size.y) continue;
+                for (size_t face = 0; face < assigned.size(); ++face) {
+                    if (assigned[face]) continue;
+                    shows[i] = Show(face);
+                    assigned[face] = true;
+                    break;
+                }
+            }
+            for (size_t i = 0; i < screens.size(); ++i) {
+                glm::uvec2 size = screens[i]->size();
+                std::printf("%s: %ux%u @ %.1f Hz, %s\n", names[i].c_str(), size.x, size.y,
+                            screens[i]->refreshRate(), showName(shows[i]));
+            }
 #endif
         } else {
             window.emplace(720, 720, "cube");
             shows.push_back(Show::Overview);
-            renderer = std::make_unique<Renderer>(window->handle(), model, outlines, shaderDir);
-            std::printf("click the window to pause / resume\n");
+            names.push_back("WINDOW");
+        }
+
+        // The defaults first, so --rotate for the same screen replaces them
+        std::vector<std::pair<std::string, int>> allRotations;
+        for (const auto& [name, degrees] : kDefaultRotations) allRotations.emplace_back(name, degrees);
+        allRotations.insert(allRotations.end(), rotateOptions.begin(), rotateOptions.end());
+
+        std::vector<glm::mat4> rotations(shows.size(), glm::mat4(1.0f));   // per screen
+        for (size_t r = 0; r < allRotations.size(); ++r) {
+            const auto& [name, degrees] = allRotations[r];
+            auto found = std::find(names.begin(), names.end(), name);
+            if (found == names.end()) {
+                if (r >= kDefaultRotations.size()) {
+                    std::fprintf(stderr, "--rotate: no connected screen named %s\n", name.c_str());
+                }
+                continue;
+            }
+            rotations[size_t(found - names.begin())] = clipRotation(degrees);
+            std::printf("%s: turned %d degrees\n", name.c_str(), degrees);
+        }
+
+        // --identify draws labels instead of the scene: one per face screen,
+        // four (one per tile) on an overview
+        std::vector<Renderer::LineVertex>& lines = outlines;
+        std::vector<std::array<glm::mat4, 4>> labels(shows.size());
+        if (identify) {
+            lines.clear();
+            int count = 0;
+            for (size_t i = 0; i < shows.size(); ++i) {
+                if (shows[i] == Show::Overview) {
+                    labels[i] = {addLabel(lines, count, Show::Overview, names[i]),
+                                 addLabel(lines, count + 1, Show::FaceX, names[i]),
+                                 addLabel(lines, count + 2, Show::FaceZ, names[i]),
+                                 addLabel(lines, count + 3, Show::FaceY, names[i])};
+                    count += 4;
+                } else {
+                    labels[i][0] = addLabel(lines, count++, shows[i], names[i]);
+                }
+            }
+        }
+
+        if (kms) {
+            renderer = std::make_unique<Renderer>(targets, model, walls, lines, shaderDir);
+            std::printf("Ctrl+C to quit\n");
+        } else {
+            renderer = std::make_unique<Renderer>(window->handle(), model, walls, lines, shaderDir);
+            if (!identify) std::printf("click the window to pause / resume\n");
         }
 
         // Fit the model inside the cube (0, 0, 0)..(-1, -1, 1), standing on its
-        // floor and turned from facing +z (the usual FBX front) to facing the
-        // corner the displays share, where the viewer is
+        // floor. It turns about the cube's vertical axis, so its footprint's
+        // diagonal has to fit, not just its width.
         glm::vec3 extent = model.boundsMax - model.boundsMin;
-        float scale = 0.9f / glm::max(glm::max(extent.x, extent.y), glm::max(extent.z, 1e-6f));
+        float footprint = glm::length(glm::vec2(extent.x, extent.z));
+        float scale = 0.9f / glm::max(glm::max(extent.y, footprint), 1e-6f);
         glm::vec3 center = (model.boundsMin + model.boundsMax) * 0.5f;
-        glm::mat4 modelToCube =
-            glm::translate(glm::mat4(1.0f), glm::vec3(-0.5f, -1.0f, 0.5f)) *
-            glm::rotate(glm::mat4(1.0f), glm::radians(135.0f), glm::vec3(0.0f, 1.0f, 0.0f)) *
-            glm::scale(glm::mat4(1.0f), glm::vec3(scale)) *
-            glm::translate(glm::mat4(1.0f), -glm::vec3(center.x, model.boundsMin.y, center.z));
+        glm::mat4 fitted = glm::scale(glm::mat4(1.0f), glm::vec3(scale)) *
+                           glm::translate(glm::mat4(1.0f), -glm::vec3(center.x, model.boundsMin.y, center.z));
+        constexpr float kTurnSpeed = glm::radians(20.0f);   // per second: one turn in 18 s
 
-        // Scene time stops while paused (animation and the fake eye both freeze)
+        // Scene time stops while paused (animation and turning both freeze)
         using Clock = std::chrono::steady_clock;
         std::vector<glm::mat4> bones;
         std::vector<Renderer::View> views;
@@ -213,18 +438,45 @@ int main(int argc, char** argv) {
             last = now;
             model.evaluate(time, bones);
 
-            Scene scene = sceneAt(time);
+            // Turned from facing +z (the usual FBX front) to facing the viewer at
+            // the shared corner, then spinning
+            glm::mat4 modelToCube =
+                glm::translate(glm::mat4(1.0f), glm::vec3(-0.5f, -1.0f, 0.5f)) *
+                glm::rotate(glm::mat4(1.0f), glm::radians(135.0f) + kTurnSpeed * float(time),
+                            glm::vec3(0.0f, 1.0f, 0.0f)) *
+                fitted;
+
+            Scene scene = sceneAt();
             views.clear();
             for (uint32_t i = 0; i < shows.size(); ++i) {
                 glm::uvec2 size = renderer->size(i);
                 glm::ivec4 full(0, 0, int(size.x), int(size.y));
+                if (identify) {
+                    if (shows[i] == Show::Overview) {
+                        std::array<glm::ivec4, 4> tiles = overviewTiles(size);
+                        for (size_t t = 0; t < tiles.size(); ++t) {
+                            views.push_back({labels[i][t], modelToCube, tiles[t], true, i, false});
+                        }
+                    } else {
+                        views.push_back({labels[i][0], modelToCube, full, true, i, false});
+                    }
+                    continue;
+                }
                 switch (shows[i]) {
                 case Show::FaceX: views.push_back({scene.faces.x, modelToCube, full, false, i}); break;
                 case Show::FaceY: views.push_back({scene.faces.y, modelToCube, full, false, i}); break;
                 case Show::FaceZ: views.push_back({scene.faces.z, modelToCube, full, false, i}); break;
-                case Show::Overview: addOverview(views, scene, modelToCube, size, i); break;
+                case Show::Overview: {
+                    std::array<glm::ivec4, 4> tiles = overviewTiles(size);
+                    views.push_back({scene.assembled, modelToCube, tiles[0], true, i});
+                    views.push_back({scene.faces.x, modelToCube, tiles[1], false, i});
+                    views.push_back({scene.faces.z, modelToCube, tiles[2], false, i});
+                    views.push_back({scene.faces.y, modelToCube, tiles[3], false, i});
+                    break;
+                }
                 }
             }
+            for (Renderer::View& view : views) view.viewProj = rotations[view.target] * view.viewProj;
             renderer->drawFrame(views, bones);
         }
     } catch (const std::exception& e) {
