@@ -1,6 +1,7 @@
 #include "render/vulkan.hpp"
 #include "render/fbx-loader.hpp"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <vulkan/vulkan_raii.hpp>
 #include <GLFW/glfw3.h>
 
@@ -70,6 +71,40 @@ struct Frame {
     Buffer bones;       // host-visible, written by the CPU each frame
     Buffer skinned;     // device-local, written by skin.comp, read by mesh.vert
     vk::raii::DescriptorSet skinDescriptors{nullptr};
+    Buffer overlay;     // host-visible, this frame's overlay vertices
+    size_t overlayCapacity = 0;   // in vertices
+};
+
+/// the vertex shaders' push constants (mesh.vert, line.vert)
+struct Push {
+    glm::mat4 viewProj;
+    std::array<glm::vec4, 4> clip{};   // planes in clip space
+};
+static_assert(sizeof(Push) == 128, "the most push constants every device takes");
+
+/// `viewProj` with a view's world-space clip planes, carried into its clip space
+Push viewPush(const glm::mat4& viewProj, const std::array<glm::vec4, 4>& worldClip,
+              const glm::mat4& worldToClip) {
+    Push push{viewProj, {}};
+    bool any = false;
+    for (const glm::vec4& plane : worldClip) any = any || plane != glm::vec4(0.0f);
+    if (any) {
+        // dot(plane, world) = dot(inverse(M)^T plane, M world)
+        glm::mat4 toClip = glm::transpose(glm::inverse(worldToClip));
+        for (size_t i = 0; i < worldClip.size(); ++i) push.clip[i] = toClip * worldClip[i];
+    }
+    return push;
+}
+
+/// where one Overlay's vertices are in the frame's overlay buffer
+struct OverlayDraw {
+    uint32_t target;
+    glm::ivec4 rect;
+    glm::vec2 space;
+    std::optional<glm::mat4> toClip;
+    std::array<glm::vec4, 4> clip;
+    uint32_t firstTriangle, triangleVertices;
+    uint32_t firstLine, lineVertices;
 };
 
 uint32_t findMemoryType(const vk::raii::PhysicalDevice& physical, uint32_t typeBits,
@@ -134,6 +169,7 @@ struct Renderer::Impl {
     vk::raii::Pipeline meshPipeline{nullptr};
     vk::raii::Pipeline linePipeline{nullptr};        // overlay: on top of everything
     vk::raii::Pipeline sceneLinePipeline{nullptr};   // depth-tested like the model
+    vk::raii::Pipeline overlayTrianglePipeline{nullptr};   // 2D overlays: filled, no culling
     vk::raii::DescriptorPool descriptorPool{nullptr};
     vk::raii::CommandPool commandPool{nullptr};
 
@@ -150,6 +186,7 @@ struct Renderer::Impl {
 
     std::array<Frame, kFramesInFlight> frames;
     uint32_t frameIndex = 0;
+    std::vector<OverlayDraw> overlayDraws;   // this frame's, in frames[frameIndex].overlay
 
     void createInstance();
     void pickPhysicalDevice();
@@ -165,12 +202,13 @@ struct Renderer::Impl {
     vk::raii::Pipeline createGraphicsPipeline(const std::filesystem::path& shaderDir, const char* vert,
                                               const char* frag,
                                               const vk::PipelineVertexInputStateCreateInfo& vertexInput,
-                                              vk::PrimitiveTopology topology, bool depthTest);
+                                              vk::PrimitiveTopology topology, bool depthTest,
+                                              bool cull = true);
     Buffer createBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, const void* data = nullptr,
                         bool hostVisible = true);
     void recordCommands(Frame& frame, uint32_t imageIndex, std::span<const View> views);
     void recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageView view, vk::Extent2D size,
-                     std::span<const View> views, uint32_t target);
+                     std::span<const View> views, uint32_t target, vk::Buffer overlay);
 
     using View = Renderer::View;
     using LineVertex = Renderer::LineVertex;
@@ -284,8 +322,14 @@ void Renderer::Impl::createDevice() {
         }
     }
 
+    // Clip distances limit a view to what's seen through one panel
+    if (!physical.getFeatures().shaderClipDistance) {
+        throw std::runtime_error("the GPU doesn't support clip distances (shaderClipDistance)");
+    }
+    vk::PhysicalDeviceFeatures features;
+    features.shaderClipDistance = VK_TRUE;
     vk::StructureChain<vk::DeviceCreateInfo, vk::PhysicalDeviceVulkan13Features> chain{
-        vk::DeviceCreateInfo({}, queueInfo, {}, extensions),
+        vk::DeviceCreateInfo({}, queueInfo, {}, extensions, &features),
         vk::PhysicalDeviceVulkan13Features()};
     chain.get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering = VK_TRUE;
 
@@ -477,7 +521,7 @@ void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
         *skinPipelineLayout));
 
     // ---- mesh (graphics): skinned vertices -> one view
-    vk::PushConstantRange meshPush(vk::ShaderStageFlagBits::eVertex, 0, sizeof(glm::mat4));
+    vk::PushConstantRange meshPush(vk::ShaderStageFlagBits::eVertex, 0, sizeof(Push));
     meshPipelineLayout = vk::raii::PipelineLayout(device, vk::PipelineLayoutCreateInfo({}, {}, meshPush));
 
     std::array meshBindings{
@@ -505,11 +549,16 @@ void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
     sceneLinePipeline = createGraphicsPipeline(shaderDir, "line.vert.spv", "line.frag.spv",
                                                vk::PipelineVertexInputStateCreateInfo({}, lineBinding, lineAttributes),
                                                vk::PrimitiveTopology::eLineList, true);
+    overlayTrianglePipeline = createGraphicsPipeline(
+        shaderDir, "line.vert.spv", "line.frag.spv",
+        vk::PipelineVertexInputStateCreateInfo({}, lineBinding, lineAttributes),
+        vk::PrimitiveTopology::eTriangleList, false, /*cull=*/false);
 }
 
 vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
     const std::filesystem::path& shaderDir, const char* vertName, const char* fragName,
-    const vk::PipelineVertexInputStateCreateInfo& vertexInput, vk::PrimitiveTopology topology, bool depthTest) {
+    const vk::PipelineVertexInputStateCreateInfo& vertexInput, vk::PrimitiveTopology topology, bool depthTest,
+    bool cull) {
     std::vector<uint32_t> vertCode = readSpirv(shaderDir / vertName);
     std::vector<uint32_t> fragCode = readSpirv(shaderDir / fragName);
     vk::raii::ShaderModule vert(device, vk::ShaderModuleCreateInfo({}, vertCode));
@@ -523,7 +572,8 @@ vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
     vk::PipelineViewportStateCreateInfo viewport({}, 1, nullptr, 1, nullptr);
     // Back faces are culled: models need counter-clockwise front faces
     vk::PipelineRasterizationStateCreateInfo raster(
-        {}, VK_FALSE, VK_FALSE, vk::PolygonMode::eFill, vk::CullModeFlagBits::eBack,
+        {}, VK_FALSE, VK_FALSE, vk::PolygonMode::eFill,
+        cull ? vk::CullModeFlagBits::eBack : vk::CullModeFlagBits::eNone,
         vk::FrontFace::eCounterClockwise, VK_FALSE, 0, 0, 0, 1.0f);
     vk::PipelineMultisampleStateCreateInfo multisample({}, vk::SampleCountFlagBits::e1);
     vk::PipelineDepthStencilStateCreateInfo depth({}, depthTest, depthTest, vk::CompareOp::eLess);
@@ -566,7 +616,8 @@ Buffer Renderer::Impl::createBuffer(vk::DeviceSize size, vk::BufferUsageFlags us
 }
 
 void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageView imageView,
-                                 vk::Extent2D size, std::span<const View> views, uint32_t target) {
+                                 vk::Extent2D size, std::span<const View> views, uint32_t target,
+                                 vk::Buffer overlay) {
     // The image's previous contents (last frame, copied out or presented) aren't needed
     vk::ImageMemoryBarrier toAttachment(
         {}, vk::AccessFlagBits::eColorAttachmentWrite, vk::ImageLayout::eUndefined,
@@ -613,8 +664,8 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
     cmd.bindIndexBuffer(*indices.buffer, 0, vk::IndexType::eUint32);
     for (const View& view : views) {
         if (!view.mesh || !setView(view)) continue;
-        cmd.pushConstants<glm::mat4>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
-                                     view.viewProj * view.model);
+        cmd.pushConstants<Push>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                viewPush(view.viewProj * view.model, view.clip, view.viewProj));
         cmd.drawIndexed(indexCount, 1, 0, 0, 0);
     }
 
@@ -623,7 +674,8 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
         cmd.bindVertexBuffers(0, *sceneLines.buffer, {0});
         for (const View& view : views) {
             if (!view.mesh || !setView(view)) continue;
-            cmd.pushConstants<glm::mat4>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, view.viewProj);
+            cmd.pushConstants<Push>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                    viewPush(view.viewProj, view.clip, view.viewProj));
             cmd.draw(sceneLineVertexCount, 1, 0, 0);
         }
     }
@@ -633,8 +685,30 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
         cmd.bindVertexBuffers(0, *lines.buffer, {0});
         for (const View& view : views) {
             if (!view.lines || !setView(view)) continue;
-            cmd.pushConstants<glm::mat4>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0, view.viewProj);
+            cmd.pushConstants<Push>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                    viewPush(view.viewProj, view.clip, view.viewProj));
             cmd.draw(lineVertexCount, 1, 0, 0);
+        }
+    }
+
+    // 2D overlays last, each over its rectangle (y down)
+    for (const OverlayDraw& o : overlayDraws) {
+        View area;
+        area.rect = o.rect.z > 0 && o.rect.w > 0 ? o.rect : glm::ivec4(0, 0, int(size.width), int(size.height));
+        area.target = target;
+        if (o.target != target || !setView(area)) continue;
+        glm::vec2 space = o.space.x > 0.0f && o.space.y > 0.0f ? o.space : glm::vec2(area.rect.z, area.rect.w);
+        glm::mat4 pixels = o.toClip ? *o.toClip : glm::ortho(0.0f, space.x, space.y, 0.0f, -1.0f, 1.0f);
+        cmd.bindVertexBuffers(0, overlay, {0});
+        cmd.pushConstants<Push>(*meshPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                viewPush(pixels, o.clip, pixels));
+        if (o.triangleVertices > 0) {
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *overlayTrianglePipeline);
+            cmd.draw(o.triangleVertices, 1, o.firstTriangle, 0);
+        }
+        if (o.lineVertices > 0) {
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *linePipeline);
+            cmd.draw(o.lineVertices, 1, o.firstLine, 0);
         }
     }
     cmd.endRendering();
@@ -655,7 +729,7 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
                         {}, skinned, {}, {});
 
     if (window) {
-        recordViews(cmd, images[imageIndex], *imageViews[imageIndex], extent, views, 0);
+        recordViews(cmd, images[imageIndex], *imageViews[imageIndex], extent, views, 0, *frame.overlay.buffer);
         vk::ImageMemoryBarrier toPresent(
             vk::AccessFlagBits::eColorAttachmentWrite, {}, vk::ImageLayout::eColorAttachmentOptimal,
             vk::ImageLayout::ePresentSrcKHR, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
@@ -666,7 +740,7 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
 
     for (uint32_t i = 0; i < scanouts.size(); ++i) {
         Scanout& s = scanouts[i];
-        recordViews(cmd, *s.color.image, *s.color.view, s.extent, views, i);
+        recordViews(cmd, *s.color.image, *s.color.view, s.extent, views, i, *frame.overlay.buffer);
 
         // Copy into the screen's buffer: optimal-tiled image -> linear rows
         vk::ImageMemoryBarrier toCopy(
@@ -795,7 +869,8 @@ glm::uvec2 Renderer::size(uint32_t target) const {
     return {r.scanouts[target].extent.width, r.scanouts[target].extent.height};
 }
 
-void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4> bones) {
+void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4> bones,
+                         std::span<const Overlay> overlays) {
     Impl& r = *impl_;
     Frame& frame = r.frames[r.frameIndex];
     (void)r.device.waitForFences(*frame.inFlight, VK_TRUE, std::numeric_limits<uint64_t>::max());
@@ -824,6 +899,29 @@ void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4>
 
     std::memcpy(frame.bones.mapped, bones.data(),
                 std::min<size_t>(bones.size(), r.boneCount) * sizeof(glm::mat4));
+
+    // This frame's overlays, one after another in its overlay buffer (its
+    // previous use finished with the fence above, so it can be rewritten or
+    // replaced by a bigger one)
+    size_t overlayVertices = 0;
+    for (const Overlay& o : overlays) overlayVertices += o.triangles.size() + o.lines.size();
+    if (overlayVertices > frame.overlayCapacity || !*frame.overlay.buffer) {
+        frame.overlayCapacity = std::max<size_t>({overlayVertices, frame.overlayCapacity * 2, 4096});
+        frame.overlay = r.createBuffer(frame.overlayCapacity * sizeof(LineVertex),
+                                       vk::BufferUsageFlagBits::eVertexBuffer);
+    }
+    r.overlayDraws.clear();
+    auto* out = static_cast<LineVertex*>(frame.overlay.mapped);
+    uint32_t used = 0;
+    for (const Overlay& o : overlays) {
+        OverlayDraw d{o.target, o.rect, o.space, o.toClip, o.clip, used, uint32_t(o.triangles.size()), 0, uint32_t(o.lines.size())};
+        std::copy(o.triangles.begin(), o.triangles.end(), out + used);
+        used += d.triangleVertices;
+        d.firstLine = used;
+        std::copy(o.lines.begin(), o.lines.end(), out + used);
+        used += d.lineVertices;
+        r.overlayDraws.push_back(d);
+    }
     r.recordCommands(frame, imageIndex, views);
 
     vk::CommandBuffer cmd = *frame.cmd;
