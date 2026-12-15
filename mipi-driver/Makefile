@@ -2,8 +2,8 @@
 
 OVERLAY  = vc4-kms-dsi-ht05s-30mi-a1
 DTS_FILE = $(OVERLAY)-overlay.dts
-SRC      = panel-jadard-jd9365tx.c
-MODULE   = panel-jadard-jd9365tx.ko
+SRC      = panel-jadard-jd9365tx.c touch-jadard-jd9365tx.c
+MODULES  = $(SRC:.c=.ko)
 # Everything the build produces goes here
 OUT      = $(CURDIR)/outputs
 
@@ -45,12 +45,14 @@ module:
 	@echo "Building for $(if $(CROSS),$(PI_REL) (cross),the running kernel)"
 	# Kbuild writes its files next to the source, so build from links in OUT
 	mkdir -p $(OUT)
-	ln -sfn ../Kbuild ../$(SRC) $(OUT)/
+	ln -sfn ../Kbuild $(addprefix ../,$(SRC)) $(OUT)/
 	$(MAKE) -C $(KDIR) M=$(OUT) $(CROSS) modules
 	if [ -n "$(CROSS)" ]; then
 	    # The Pi rejects the module unless this starts with its exact uname -r
-	    modinfo -F vermagic $(OUT)/$(MODULE)
-	    modinfo -F vermagic $(OUT)/$(MODULE) | grep -q '^$(PI_REL) ' || { echo "vermagic doesn't match $(PI_REL)"; exit 1; }
+	    for m in $(MODULES); do
+	        modinfo -F vermagic $(OUT)/$$m
+	        modinfo -F vermagic $(OUT)/$$m | grep -q '^$(PI_REL) ' || { echo "$$m: vermagic doesn't match $(PI_REL)"; exit 1; }
+	    done
 	fi
 
 overlay: $(OUT)/$(OVERLAY).dtbo
@@ -60,11 +62,6 @@ $(OUT)/$(OVERLAY).dtbo: $(DTS_FILE)
 	cpp -nostdinc -I $(KDIR)/include -undef -x assembler-with-cpp $< $(OUT)/$(OVERLAY).pre.dts
 	dtc -@ -I dts -O dtb -o $@ $(OUT)/$(OVERLAY).pre.dts
 
-# Copy the finished module and overlay next to the source, where git tracks them
-export: all
-	cp $(OUT)/$(MODULE) $(OUT)/$(OVERLAY).dtbo $(CURDIR)/
-
-# Only removes outputs/; exported copies are kept
 clean:
 	rm -rf $(OUT)
 
@@ -186,4 +183,4 @@ bootstrap-wsl:
 	echo "$$PI_REL" > $(CURDIR)/.pi-release
 	echo "Ready: run 'make' to cross-compile for $$PI_REL"
 
-.PHONY: all module overlay export clean bootstrap bootstrap-rpi bootstrap-wsl
+.PHONY: all module overlay clean bootstrap bootstrap-rpi bootstrap-wsl

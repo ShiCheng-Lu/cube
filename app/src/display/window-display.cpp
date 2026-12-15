@@ -1,4 +1,4 @@
-#include "video_out/window-display.hpp"
+#include "display/window-display.hpp"
 
 #include <GLFW/glfw3.h>
 

@@ -42,4 +42,26 @@
 			status = "disabled";
 		};
 	};
+
+	/* The touch side of the JD9365TX, on the DISP1 connector's I2C
+	 * (RP1 i2c4, GPIO 40/41; Linux bus 11). TP_INT isn't wired, so the driver polls;
+	 * TP_RESET is the panel reset above, which the panel driver owns. */
+	fragment@2 {
+		target = <&i2c_csi_dsi1>;
+		__overlay__ {
+			status = "okay";
+			/* 400 kHz (the base DT has 100): a touch report read takes
+			 * ~1 ms instead of ~3. Nothing else is on this bus. */
+			clock-frequency = <400000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			touchscreen@68 {
+				compatible = "jadard,jd9365tx-touch";
+				reg = <0x68>;
+				touchscreen-size-x = <720>;
+				touchscreen-size-y = <720>;
+			};
+		};
+	};
 };

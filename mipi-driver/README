@@ -1,17 +1,17 @@
 JD9365TX MIPI-DSI panel driver (HT05S-30MI-A1, 5.08" 720x720, 4-lane)
-for Raspberry Pi 5 / CM5 running Raspberry Pi OS (Bookworm or later).
+and its touchscreen, for Raspberry Pi 5 / CM5 running Raspberry Pi OS
+(Bookworm or later).
 
 Files
   panel-jadard-jd9365tx.c                 kernel module (DRM panel driver)
+  touch-jadard-jd9365tx.c                 kernel module (touchscreen, polled)
   vc4-kms-dsi-ht05s-30mi-a1-overlay.dts   device tree overlay for the panel
   Makefile, Kbuild                        build (Kbuild lists the module's objects)
 
-Build outputs (in outputs/, with the intermediate files; git-ignored)
-  outputs/panel-jadard-jd9365tx.ko        kernel module
+Build outputs (in outputs/, with the intermediate files; not tracked by git)
+  outputs/panel-jadard-jd9365tx.ko        panel kernel module
+  outputs/touch-jadard-jd9365tx.ko        touch kernel module
   outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo  compiled overlay
-
-`make export` copies the .ko and .dtbo next to the source, where they are
-tracked by git (`make clean` leaves those copies alone).
 
 The driver needs kernel 6.12 or newer (it uses `mipi_dsi_multi_context`).
 
@@ -27,7 +27,6 @@ make bootstrap  # once; runs bootstrap-wsl or bootstrap-rpi depending on
 make            # module + overlay
 make module   # module only
 make overlay  # overlay only
-make export     # build, then copy the .ko and .dtbo here (tracked by git)
 make clean      # deletes outputs/
 ```
 
@@ -53,7 +52,8 @@ before running `make`.
 ```
 make bootstrap PI_REL=6.18.50+rpt-rpi-2712    # <-- the Pi's `uname -r`
 make
-scp outputs/panel-jadard-jd9365tx.ko outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo pi@<pi-host>:~
+ssh pi@<pi-host> mkdir -p mipi-driver/outputs
+scp outputs/*.ko outputs/*.dtbo pi@<pi-host>:mipi-driver/outputs/
 ```
 
 `make bootstrap` in WSL runs `bootstrap-wsl`, which saves `PI_REL` in
@@ -106,16 +106,16 @@ self-built kernel), and this method won't work for it.
 
 ## Install on the Pi
 
-Run from the directory holding the `.ko` and `.dtbo` (`outputs/` for A, `~` for B).
+Run from this directory (A) or `~/mipi-driver` (B), the one holding `outputs/`.
 
 ```
-# Kernel module
-sudo install -D -m 644 panel-jadard-jd9365tx.ko \
-    /lib/modules/$(uname -r)/updates/panel-jadard-jd9365tx.ko
+# Kernel modules (-D -t creates updates/ if it isn't there yet)
+sudo install -D -m 644 -t /lib/modules/$(uname -r)/updates/ \
+    outputs/panel-jadard-jd9365tx.ko outputs/touch-jadard-jd9365tx.ko
 sudo depmod -a
 
 # Overlay
-sudo cp vc4-kms-dsi-ht05s-30mi-a1.dtbo /boot/firmware/overlays/
+sudo install -m 644 -t /boot/firmware/overlays/ outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo
 ```
 
 Add to `/boot/firmware/config.txt`, then reboot:
@@ -130,6 +130,56 @@ Verify after reboot:
 lsmod | grep jd9365tx
 dmesg | grep -i -e dsi -e jd9365
 ```
+
+
+## Touchscreen
+
+The JD9365TX has touch built in (I2C address 0x68, doc/Jadard_TP.md). On the
+cube's adapter board its I2C goes through a PCA9306 level shifter to the DISP1
+connector's I2C (RP1 i2c4, which Linux numbers 11: `/dev/i2c-11`, after
+`sudo modprobe i2c-dev`), which the overlay enables. Two things
+about the wiring shape the driver:
+
+- TP_INT isn't connected, so the driver reads the chip every 15 ms.
+- TP_RESET is tied to the panel's RESET (GPIO46), which the panel driver
+  drives. The touch chip only answers while the display is on, and it is
+  reset every time the display is initialised. The driver doesn't touch the
+  reset line. It looks for the chip every 0.5 s, initialises it when it
+  answers ("touch controller ready" in dmesg), and starts over if a read fails.
+
+The driver reads the report 16 bytes at a time: on the Pi 5, longer reads
+from the driver come back as their first byte repeated (32 fails), though
+`i2ctransfer` can read it all at once. It reads only the first 9 of the
+report's 10 points (48 bytes, three reads); the 10th never read back right.
+
+The driver polls only while something has the input device open (an app, or
+evtest). Check it with:
+
+```
+sudo apt install evtest i2c-tools
+sudo evtest                     # pick "JD9365TX touchscreen", touch the panel
+sudo i2cdetect -y 11            # 68 (or UU once the driver has it) = chip seen
+```
+
+Coordinates are panel-native, 0..719. `touchscreen-inverted-x`,
+`touchscreen-inverted-y` and `touchscreen-swapped-x-y` can be added to the
+overlay's touchscreen node if they need flipping.
+
+Touch reports are read at 0x20011120 (the JD9366TC, the same chip family,
+keeps them at 0x20021120); a panel that keeps them elsewhere can set
+`jadard,report-address = <...>;` in the overlay's touchscreen node. The report
+format is in doc/Jadard_TP.md. To look at raw reports by hand, quit anything
+using the touchscreen (the driver then stops polling) and, with `i2c-dev`
+loaded:
+
+```
+sudo modprobe i2c-dev
+i2ctransfer -f -y 11 w6@0x68 0xf2 0xaa 0x55 0x0f 0xf0 0x68
+i2ctransfer -f -y 11 w6@0x68 0xf3 0x20 0x01 0x11 0x20 0x2f r48
+```
+
+The poll interval (4 ms) can be changed while it runs, up to 2000 ms, in
+`/sys/class/input/eventN/device/poll`.
 
 
 ## Notes

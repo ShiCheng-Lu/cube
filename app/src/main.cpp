@@ -2,11 +2,13 @@
 #include "render/render.hpp"
 #include "render/stroke-text.hpp"
 #include "render/vulkan.hpp"
-#include "video_out/window-display.hpp"
+#include "display/window-display.hpp"
+#include "input/touchscreen.hpp"
 #ifdef CUBE_KMS
-#include "video_out/kms-display.hpp"
+#include "display/kms-display.hpp"
 #endif
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -21,6 +23,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -150,6 +153,13 @@ const std::array<std::pair<const char*, int>, 2> kDefaultRotations{{
     {"HDMI-A-1", 270},   // RIGHT
     {"DSI-2", 180},      // TOP
 }};
+
+// The TOP panel's touchscreen (mipi-driver/touch-jadard-jd9365tx.c) and the
+// screen it's laid over. Its points are the panel's own pixels, as the screen
+// scans out, before any turn the picture is given.
+constexpr const char* kTouchDevice = "JD9365TX touchscreen";
+constexpr const char* kTouchScreen = "DSI-2";
+constexpr float kTouchRing = 40.0f;   // radius in pixels of the ring drawn around each touch
 
 /// turns a picture `degrees` counter-clockwise (0, 90, 180 or 270) around
 /// the middle of its view, applied after the view's projection
@@ -399,6 +409,68 @@ int main(int argc, char** argv) {
             }
         }
 
+        // A frame drawn over each overview tile, so the panels are clearly
+        // divided: a unit square far from the cube (at x = 1000, outside every
+        // other view), filling the tile it's drawn in
+        glm::mat4 tileFrame(1.0f);
+        if (!identify) {
+            const std::array<glm::vec2, 4> corners{glm::vec2(1000, 0), glm::vec2(1001, 0), glm::vec2(1001, 1),
+                                                   glm::vec2(1000, 1)};
+            for (size_t c = 0; c < corners.size(); ++c) {
+                addThickLine(lines, corners[c], corners[(c + 1) % corners.size()], 0.012f, glm::vec3(0.6f));
+            }
+            tileFrame = glm::ortho(1000.0f, 1001.0f, 0.0f, 1.0f, -1.0f, 1.0f);
+        }
+
+        // A ring drawn around every touch, to check the touchscreen: a unit
+        // circle far from everything else (at x = 2000), filling a square view
+        // centered on the touch
+        const glm::mat4 touchRing = glm::ortho(1999.0f, 2001.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+        {
+            constexpr int kSegments = 48;
+            const glm::vec3 color(1.0f, 0.85f, 0.2f);
+            for (int s = 0; s < kSegments; ++s) {
+                float a0 = glm::two_pi<float>() * float(s) / kSegments;
+                float a1 = glm::two_pi<float>() * float(s + 1) / kSegments;
+                addThickLine(lines, glm::vec2(2000.0f + 0.9f * std::cos(a0), 0.9f * std::sin(a0)),
+                             glm::vec2(2000.0f + 0.9f * std::cos(a1), 0.9f * std::sin(a1)), 0.08f, color);
+            }
+        }
+        std::unique_ptr<Touchscreen> touchscreen;
+        std::optional<uint32_t> touchTarget;   // the screen it's laid over
+        if (kms) {
+            auto found = std::find(names.begin(), names.end(), kTouchScreen);
+            if (found != names.end()) {
+                touchscreen = Touchscreen::open(kTouchDevice);
+                touchTarget = uint32_t(found - names.begin());
+                if (touchscreen) {
+                    std::printf("%s: touch from %s\n", kTouchScreen, touchscreen->path().c_str());
+                } else {
+                    std::printf("%s: no touchscreen (no input device named \"%s\")\n", kTouchScreen, kTouchDevice);
+                }
+            }
+        }
+        std::set<int> touching;   // ids down last frame, to report touches starting and ending
+
+        // Following the viewer's eyes with the camera, on the cube (not in a
+        // desktop window: the PC has no camera on the cube)
+#if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
+        std::unique_ptr<EyeTracker> tracker;
+        if (kms && track && !identify) {
+            try {
+                tracker = std::make_unique<EyeTracker>(
+                    cameraIndex, std::filesystem::path(argv[0]).parent_path() / "models" / "blaze_face_short_range.tflite",
+                    CameraMount{cameraFov, cameraRoll});
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "not following the viewer: %s\n", e.what());
+            }
+        }
+#else
+        // (void)track;
+        // (void)cameraFov;
+        // (void)cameraRoll;
+#endif
+
         if (kms) {
             renderer = std::make_unique<Renderer>(targets, model, walls, lines, shaderDir);
             std::printf("Ctrl+C to quit\n");
@@ -477,6 +549,28 @@ int main(int argc, char** argv) {
                 }
             }
             for (Renderer::View& view : views) view.viewProj = rotations[view.target] * view.viewProj;
+
+            // Touches, in the panel's own pixels: not turned with the picture
+            if (touchscreen && !touchscreen->poll()) {
+                std::printf("touchscreen gone\n");
+                touchscreen.reset();
+            }
+            if (touchscreen) {
+                glm::vec2 size(renderer->size(*touchTarget));
+                std::set<int> now;
+                for (const Touchscreen::Touch& touch : touchscreen->touches()) {
+                    glm::vec2 at = touch.point * (size - 1.0f);
+                    now.insert(touch.id);
+                    if (!touching.count(touch.id)) std::printf("touch %d at %.0f, %.0f\n", touch.id, at.x, at.y);
+                    glm::ivec2 corner(glm::round(at - kTouchRing));
+                    int side = int(2.0f * kTouchRing);
+                    views.push_back({touchRing, modelToCube, glm::ivec4(corner, side, side), true, *touchTarget, false});
+                }
+                for (int id : touching) {
+                    if (!now.count(id)) std::printf("touch %d lifted\n", id);
+                }
+                touching = std::move(now);
+            }
             renderer->drawFrame(views, bones);
         }
     } catch (const std::exception& e) {

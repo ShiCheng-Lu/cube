@@ -80,7 +80,7 @@ endif()
 # ---- App --------------------------------------------------------------------
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 if(NOT DRM_FOUND)
-    list(FILTER SOURCES EXCLUDE REGEX "/video_out/kms-display\\.cpp$")
+    list(FILTER SOURCES EXCLUDE REGEX "/display/kms-display\\.cpp$")
 endif()
 add_executable(cube ${SOURCES})
 

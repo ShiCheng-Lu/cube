@@ -1,1 +1,1 @@
-obj-m += panel-jadard-jd9365tx.o
+obj-m += panel-jadard-jd9365tx.o touch-jadard-jd9365tx.o

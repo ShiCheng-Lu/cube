@@ -470,394 +470,1795 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "easyeda2kicad:918-118A2021Y40006"
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "USB"
+				(at 0 19.05 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "918-118A2021Y40006"
+				(at 0 -19.05 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" "easyeda2kicad:USB-C-SMD_918-118A2021Y40006"
+				(at 0 -21.59 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" "https://www.lcsc.com/datasheet/C399938.pdf"
+				(at 0 -24.13 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Manufacturer" "精拓金"
+				(at 0 -26.67 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "MPN" "918-118A2021Y40006"
+				(at 0 -29.21 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "LCSC Part" "C399938"
+				(at 0 -31.75 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "USB Connectors"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "918-118A2021Y40006_0_1"
+				(rectangle
+					(start -8.89 11.43)
+					(end 8.89 -11.43)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(circle
+					(center -7.62 10.16)
+					(radius 0.38)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 8.89 0)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 6.35 0)
+					(length 2.54)
+					(name "V"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 3.81 0)
+					(length 2.54)
+					(name "CC1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 1.27 0)
+					(length 2.54)
+					(name "D+"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 -1.27 0)
+					(length 2.54)
+					(name "D-"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 -3.81 0)
+					(length 2.54)
+					(name "SUB1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 -6.35 0)
+					(length 2.54)
+					(name "V"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at -11.43 -8.89 0)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 -8.89 180)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 -6.35 180)
+					(length 2.54)
+					(name "V"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 -3.81 180)
+					(length 2.54)
+					(name "CC2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 -1.27 180)
+					(length 2.54)
+					(name "D+"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "12"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 1.27 180)
+					(length 2.54)
+					(name "D-"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "13"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 3.81 180)
+					(length 2.54)
+					(name "SUB2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "14"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 6.35 180)
+					(length 2.54)
+					(name "V"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "15"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 11.43 8.89 180)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "16"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 0 -13.97 90)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "17"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin unspecified line
+					(at 0 13.97 270)
+					(length 2.54)
+					(name "G"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "18"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(junction
-		(at 62.23 123.19)
+		(at 132.08 119.38)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "0df026e4-a513-4ace-a490-b23f1d802b10")
+		(uuid "05252bec-7c78-4953-9f05-043c951b1c87")
 	)
 	(junction
-		(at 85.09 55.88)
+		(at 77.47 101.6)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "2c93729c-7757-4e97-9afe-9af98c9fc965")
+		(uuid "0a71ccb9-de37-4a7b-aeb1-49142f16f40e")
 	)
 	(junction
-		(at 118.11 55.88)
+		(at 135.89 118.11)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "3ca0c10b-db77-49ab-946b-16956d096bec")
+		(uuid "0a84519f-90d2-49c1-a097-b007d6d087a8")
 	)
 	(junction
-		(at 88.9 81.28)
+		(at 96.52 104.14)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "518aeaa9-a1e9-49e1-9973-0b75645d6696")
+		(uuid "1d56ccfe-b8d9-4a21-9b9a-f6524382e1a6")
 	)
 	(junction
-		(at 194.31 81.28)
+		(at 74.93 102.87)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "66533958-127d-4a1e-9a1c-a529cbf819eb")
+		(uuid "25e2b40d-e3ac-4fe2-a961-dd690ecfe822")
 	)
 	(junction
-		(at 123.19 81.28)
+		(at 83.82 101.6)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "872fd1ee-9ba2-48cb-8ab2-086f1e57debe")
+		(uuid "33709ecf-ea2d-4945-ae5b-c864993b9cd2")
 	)
 	(junction
-		(at 167.64 123.19)
+		(at 105.41 102.87)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "8ba96601-cffa-432f-8af5-67553538523f")
+		(uuid "3f4c70af-dfdc-4d50-99c8-64258b928635")
 	)
 	(junction
-		(at 156.21 81.28)
+		(at 137.16 101.6)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "99463558-c626-473c-8e41-779b549b0783")
+		(uuid "45b4e096-098f-43b9-850b-f802a148a5e9")
 	)
 	(junction
-		(at 95.25 123.19)
+		(at 88.9 104.14)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "a3e96e62-5d98-4c21-a430-3ece6ab1d9e8")
+		(uuid "4cc74bba-87d1-4183-9f6a-06f56b921c57")
 	)
 	(junction
-		(at 153.67 55.88)
+		(at 106.68 101.6)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "d9c1d514-bd31-4710-be9f-e2c8466d3d13")
+		(uuid "54aba4de-b331-4404-868a-28cc0215a077")
 	)
 	(junction
+		(at 88.9 110.49)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "5eeed6c6-c31f-4ecc-9897-0a259fd5368f")
+	)
+	(junction
+		(at 74.93 118.11)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "6272a75f-ec12-4301-a93e-3d5b02aa5773")
+	)
+	(junction
+		(at 119.38 104.14)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "72139b63-a97c-4c75-931b-f4f34eec5346")
+	)
+	(junction
+		(at 132.08 101.6)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "73540710-7bfd-41a1-bcb5-a8261767707f")
+	)
+	(junction
+		(at 137.16 119.38)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "7b509a90-deb3-494f-a636-5c45aebb992c")
+	)
+	(junction
+		(at 101.6 101.6)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "81d92dbb-bfb0-4ec1-ad00-c1a40317cabc")
+	)
+	(junction
+		(at 105.41 118.11)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "85d673b4-1e08-4a53-8453-99c90c6ff8ae")
+	)
+	(junction
+		(at 83.82 87.63)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "8f69b8f0-7e00-4db3-898e-61de73c38859")
+	)
+	(junction
+		(at 96.52 96.52)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "932cdb85-e367-4db2-baf0-34dc72566ed4")
+	)
+	(junction
+		(at 102.87 118.11)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "98fd872f-2a42-41a6-ac3b-ab85c7fe0a15")
+	)
+	(junction
+		(at 135.89 102.87)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "a9562bda-95b5-4d3f-9b39-855a6fffc7a0")
+	)
+	(junction
+		(at 101.6 119.38)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "b462af6b-a56a-4e0d-beb5-65595680ceeb")
+	)
+	(junction
+		(at 162.56 119.38)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "b752ffbb-84dd-4f2c-a0c3-cd4cff21654d")
+	)
+	(junction
+		(at 82.55 102.87)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "b99a2a4d-2e0b-44a8-bc13-73c25e70e302")
+	)
+	(junction
+		(at 119.38 110.49)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "bbe22f32-eb0e-4def-8a79-77ba1c89f077")
+	)
+	(junction
+		(at 133.35 102.87)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "bd6d229a-35e1-41dd-9a11-f5fcf3ca77ba")
+	)
+	(junction
+		(at 76.2 119.38)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "bf5c319e-7c8b-487c-8048-7a334d75e54f")
+	)
+	(junction
+		(at 109.22 87.63)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "c7248bab-35f7-4cf8-8b4d-75c3d4db49be")
+	)
+	(junction
+		(at 106.68 119.38)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "c73f7c32-436a-4ea6-a9cd-2b912440cdf2")
+	)
+	(junction
+		(at 110.49 88.9)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "cdae0569-48b5-47fd-9bcf-6a842d37d1d3")
+	)
+	(junction
+		(at 110.49 102.87)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "d1386932-f7a6-416e-8d67-e2d350ad173f")
+	)
+	(junction
+		(at 102.87 102.87)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "e1d6fd14-a0d9-47ad-8140-28b38701c130")
+	)
+	(junction
+		(at 149.86 110.49)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "e276846c-9768-41bf-a3d5-b510feddd3a0")
+	)
+	(junction
+		(at 133.35 118.11)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "ebe31b60-7902-45b8-b79c-459b32646210")
+	)
+	(junction
+		(at 163.83 118.11)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "f78cff49-c532-47f3-ab33-85d562a2722d")
+	)
+	(junction
+		(at 109.22 101.6)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "fcb3d0a9-eefa-44c7-bb57-0d943d41addd")
+	)
+	(junction
+		(at 82.55 88.9)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "fdff6149-2d56-4c97-a154-6de89a05d0c7")
+	)
+	(no_connect
+		(at 161.29 125.73)
+		(uuid "07cd4768-d3e1-4520-8d34-b410ecf1dd4b")
+	)
+	(no_connect
+		(at 161.29 128.27)
+		(uuid "1bd0ab23-a7eb-421c-bdde-22983522ba36")
+	)
+	(no_connect
+		(at 161.29 120.65)
+		(uuid "1d357b3e-5f74-438a-9abb-01af51b618c1")
+	)
+	(no_connect
+		(at 138.43 125.73)
+		(uuid "206d5c6f-217b-4955-b56d-61854fef54ed")
+	)
+	(no_connect
+		(at 107.95 83.82)
+		(uuid "2ed8c6e1-3658-403e-acf0-10326c1287af")
+	)
+	(no_connect
+		(at 77.47 125.73)
+		(uuid "2ffe22ae-388b-49d6-a989-906091938de6")
+	)
+	(no_connect
+		(at 107.95 81.28)
+		(uuid "3d768078-dbc9-4978-b5a3-f6cb859a3297")
+	)
+	(no_connect
+		(at 107.95 128.27)
+		(uuid "45780af4-bd3b-4c8a-b821-d691648eca70")
+	)
+	(no_connect
+		(at 138.43 120.65)
+		(uuid "478bcf32-3a5c-4643-9b65-9cdef38a9245")
+	)
+	(no_connect
+		(at 85.09 86.36)
+		(uuid "4de297fb-4558-4bc7-85c4-cfaec33fc2b8")
+	)
+	(no_connect
+		(at 77.47 128.27)
+		(uuid "4fecb06a-1053-4ddf-bd74-d52f21c3f45b")
+	)
+	(no_connect
+		(at 100.33 128.27)
+		(uuid "51eb0f32-629d-4415-9168-823c74af6cf2")
+	)
+	(no_connect
+		(at 100.33 125.73)
+		(uuid "5937fd34-face-4793-8b8b-e1f678e22198")
+	)
+	(no_connect
+		(at 161.29 123.19)
+		(uuid "75981550-eee2-49ba-a9dd-f6d295f568ca")
+	)
+	(no_connect
+		(at 138.43 123.19)
+		(uuid "7ae2d4ee-ecb3-4650-b2cc-45a255e957e0")
+	)
+	(no_connect
+		(at 130.81 120.65)
+		(uuid "7e86ccb7-cbd6-4fc1-ab87-555d45fd0bc7")
+	)
+	(no_connect
+		(at 138.43 128.27)
+		(uuid "7ffccda3-d67c-40ba-8c55-8e6230bc5813")
+	)
+	(no_connect
+		(at 85.09 83.82)
+		(uuid "9629c64a-3c4b-42a9-a9b9-d65aade122be")
+	)
+	(no_connect
+		(at 85.09 81.28)
+		(uuid "ac6b025a-152b-4092-ac96-669fe9bda6e5")
+	)
+	(no_connect
+		(at 130.81 125.73)
+		(uuid "af62ec8b-070c-4259-b102-4c7c8348ea53")
+	)
+	(no_connect
+		(at 107.95 125.73)
+		(uuid "b03b9409-a9d7-492e-bec2-a7331724be97")
+	)
+	(no_connect
 		(at 130.81 123.19)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "e94b6b85-bac3-439b-bc8a-fc3d64dc455a")
-	)
-	(junction
-		(at 190.5 55.88)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "e98e4931-5a7f-40d3-b390-c96dea431c19")
+		(uuid "b4ae8448-47ec-4f6a-b37b-425c71ff0cd4")
 	)
 	(no_connect
-		(at 85.09 107.95)
-		(uuid "2da14c71-34aa-4567-b3d6-c8bee7d4d342")
+		(at 100.33 120.65)
+		(uuid "b51206dc-44f0-46c5-8384-716bf8a0aa97")
 	)
 	(no_connect
-		(at 118.11 105.41)
-		(uuid "44bfe8b0-bb55-4fe7-b567-e9e0337ad3d6")
+		(at 100.33 123.19)
+		(uuid "c4ff32b1-1fbd-49c6-a1bd-bb9053a62636")
 	)
 	(no_connect
-		(at 153.67 105.41)
-		(uuid "4623090c-a632-4f50-b89e-7d93b56acf5f")
+		(at 107.95 123.19)
+		(uuid "cec7bcca-668e-47de-bd89-7f127a203025")
 	)
 	(no_connect
-		(at 153.67 107.95)
-		(uuid "4dc7b105-21f3-4910-9cf3-a0f6947142bc")
+		(at 77.47 123.19)
+		(uuid "db66db2d-9c32-4e0e-a495-490789d5cc3c")
 	)
 	(no_connect
-		(at 190.5 107.95)
-		(uuid "5ddb70a8-ff19-4cfb-8555-5da72c06b143")
+		(at 77.47 120.65)
+		(uuid "dc87a409-ad5b-431b-afc4-cd43ea3d3d14")
 	)
 	(no_connect
-		(at 118.11 107.95)
-		(uuid "6ae949e4-7de5-4b29-bede-63915b8a94ce")
+		(at 107.95 78.74)
+		(uuid "eda4d9ee-3540-4d5d-a51f-04755e40e18b")
 	)
 	(no_connect
-		(at 85.09 105.41)
-		(uuid "cdcf7758-ffd5-499f-ba2d-af3c00a61518")
+		(at 130.81 128.27)
+		(uuid "f05d6705-db83-4cc6-a8e5-dd72e2aa3ab1")
 	)
 	(no_connect
-		(at 190.5 105.41)
-		(uuid "ec8a3ed6-02e2-45a3-b3d7-2a51d9444f33")
+		(at 107.95 120.65)
+		(uuid "f0e9aa5f-80ee-491f-b669-310e8e9c8222")
 	)
 	(wire
 		(pts
-			(xy 54.61 81.28) (xy 54.61 123.19)
+			(xy 109.22 87.63) (xy 109.22 101.6)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "052949fb-1a6c-4fd0-9a34-f750d8e3e104")
+		(uuid "01fd1141-142c-48af-a33b-09d72dc0ec7f")
 	)
 	(wire
 		(pts
-			(xy 156.21 81.28) (xy 156.21 118.11)
+			(xy 83.82 87.63) (xy 85.09 88.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "0c5bc3bf-960c-4765-8e12-6bd744b2464b")
+		(uuid "03827e5a-91a4-41ad-af45-3dd66e3097c9")
 	)
 	(wire
 		(pts
-			(xy 138.43 118.11) (xy 156.21 118.11)
+			(xy 132.08 101.6) (xy 132.08 119.38)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "16ca7867-40dd-419e-b0cd-ac4484ae53ce")
+		(uuid "05fb9428-7988-41d1-97b9-561d79bc2044")
 	)
 	(wire
 		(pts
-			(xy 62.23 118.11) (xy 62.23 123.19)
+			(xy 100.33 133.35) (xy 102.87 130.81)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "1bebf3ce-0bbc-4895-a3d5-90e45e48e11b")
+		(uuid "087392aa-0a28-454f-add8-fb443615d16e")
 	)
 	(wire
 		(pts
-			(xy 194.31 81.28) (xy 194.31 118.11)
+			(xy 105.41 130.81) (xy 105.41 118.11)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "2f1facca-1b71-4311-8d18-46821db8808d")
+		(uuid "0906cce2-23c1-416d-ab9f-d080fc5f8e37")
 	)
 	(wire
 		(pts
-			(xy 95.25 118.11) (xy 95.25 123.19)
+			(xy 106.68 101.6) (xy 106.68 119.38)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "36660bd5-ecbf-45b6-bbcf-5415af3a066f")
+		(uuid "10985c0e-58da-4732-b8bf-68fd5d270a51")
 	)
 	(wire
 		(pts
-			(xy 194.31 81.28) (xy 215.9 81.28)
+			(xy 74.93 102.87) (xy 82.55 102.87)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "3dbf59c3-dc48-4759-8f13-d6161dc7f643")
+		(uuid "1584823d-acaa-46b0-8320-667fa416cd14")
 	)
 	(wire
 		(pts
-			(xy 118.11 55.88) (xy 118.11 92.71)
+			(xy 63.5 102.87) (xy 74.93 102.87)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "4a26d595-c9c0-470a-94bb-a68b3765b72e")
+		(uuid "174a2765-505d-4637-bf8d-f0eb4ced04bb")
 	)
 	(wire
 		(pts
-			(xy 167.64 123.19) (xy 223.52 123.19)
+			(xy 137.16 101.6) (xy 162.56 101.6)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "5ab5cc78-4372-4b5c-b870-b74b8a8717a6")
+		(uuid "1992cdb9-eb66-475b-8e14-99a69b196087")
 	)
 	(wire
 		(pts
-			(xy 130.81 118.11) (xy 130.81 123.19)
+			(xy 88.9 104.14) (xy 96.52 104.14)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "61e8c2c3-2942-475f-a786-f9b91a9c849a")
+		(uuid "20271244-bc80-4283-9872-0c688dd2940a")
 	)
 	(wire
 		(pts
-			(xy 153.67 55.88) (xy 153.67 92.71)
+			(xy 85.09 99.06) (xy 76.2 90.17)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "622a07d5-6dba-47d6-b4e1-7980a7fb1abc")
+		(uuid "2130c55d-3777-42c9-937e-d9560fb7e809")
 	)
 	(wire
 		(pts
-			(xy 198.12 71.12) (xy 200.66 68.58)
+			(xy 104.14 99.06) (xy 85.09 99.06)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "652fc6ff-0ab0-4a7b-abbb-b723e920aba9")
+		(uuid "21ad06cd-dc68-48b4-8317-351aa2d8a3d7")
 	)
 	(wire
 		(pts
-			(xy 62.23 81.28) (xy 194.31 81.28)
+			(xy 76.2 129.54) (xy 77.47 130.81)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "6ebdf00b-31ed-4170-a3e5-805785e9d490")
+		(uuid "26544808-54aa-4723-9077-7e38b23f7557")
 	)
 	(wire
 		(pts
-			(xy 123.19 81.28) (xy 123.19 118.11)
+			(xy 162.56 101.6) (xy 162.56 119.38)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "8022ba76-a9bc-4e19-a995-bacdd0951ab1")
+		(uuid "28768956-1811-498f-b13f-70385e0d2fac")
 	)
 	(wire
 		(pts
-			(xy 77.47 71.12) (xy 198.12 71.12)
+			(xy 107.95 91.44) (xy 110.49 88.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "81f0ab1e-5a79-4b66-96a0-8f211cdefcb4")
+		(uuid "29345c32-e281-4060-8837-836422c72ad8")
 	)
 	(wire
 		(pts
-			(xy 190.5 55.88) (xy 200.66 55.88)
+			(xy 107.95 133.35) (xy 105.41 130.81)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "8fb830a0-526a-463f-8d9d-d9941d246759")
+		(uuid "3033cc1c-5af4-4175-8c25-833beba9c2e5")
 	)
 	(wire
 		(pts
-			(xy 77.47 68.58) (xy 198.12 68.58)
+			(xy 102.87 102.87) (xy 105.41 102.87)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "accd8131-34c2-4331-9b87-0e3bded7c76b")
+		(uuid "34106198-ebda-4413-bac0-e7f229271ef2")
 	)
 	(wire
 		(pts
-			(xy 77.47 55.88) (xy 190.5 55.88)
+			(xy 106.68 119.38) (xy 106.68 129.54)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "b7e93678-0547-455b-a05f-c7f375a4408c")
+		(uuid "3876d3d1-139d-4082-a69e-20e147c4ee8a")
 	)
 	(wire
 		(pts
-			(xy 88.9 81.28) (xy 88.9 118.11)
+			(xy 74.93 118.11) (xy 77.47 115.57)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c0bd25d1-4480-42e9-bbdc-690f1d9cfba6")
+		(uuid "3fac9445-08e0-4a54-84a7-54dc4479a3cc")
 	)
 	(wire
 		(pts
-			(xy 69.85 118.11) (xy 88.9 118.11)
+			(xy 149.86 104.14) (xy 149.86 110.49)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c967f160-667a-490a-9d87-00fefacde9e1")
+		(uuid "42ae125c-76ed-420a-a65b-6a78e0811391")
 	)
 	(wire
 		(pts
-			(xy 102.87 118.11) (xy 123.19 118.11)
+			(xy 109.22 87.63) (xy 107.95 88.9)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "d1c4bcb1-d106-4221-a778-96b85e650773")
+		(uuid "4461a0c9-1561-4111-9857-77832f4a09c5")
 	)
 	(wire
 		(pts
-			(xy 85.09 55.88) (xy 85.09 92.71)
+			(xy 133.35 130.81) (xy 133.35 118.11)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "d68559a7-8664-4105-a732-7ca22d99eca4")
+		(uuid "4586cfda-1f8b-45a2-b3f9-2e6e6fa05641")
 	)
 	(wire
 		(pts
-			(xy 175.26 118.11) (xy 194.31 118.11)
+			(xy 109.22 101.6) (xy 132.08 101.6)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e4db8904-7a98-4bc7-818e-2bed3e6f9d0c")
+		(uuid "463ccd23-c7f8-4c0d-b5f5-5f0b8cc243ad")
 	)
 	(wire
 		(pts
-			(xy 167.64 118.11) (xy 167.64 123.19)
+			(xy 102.87 118.11) (xy 100.33 115.57)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "e60d6fb7-fa7f-4124-89e5-9421d85cca1f")
+		(uuid "46d277ae-a3e3-43ad-a9e9-20f50dfde050")
 	)
 	(wire
 		(pts
-			(xy 223.52 81.28) (xy 223.52 123.19)
+			(xy 96.52 96.52) (xy 96.52 104.14)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f29147f8-f568-497e-90d6-45b63692641e")
+		(uuid "480ba340-8458-4cb5-91b0-d972a4316123")
 	)
 	(wire
 		(pts
-			(xy 190.5 55.88) (xy 190.5 92.71)
+			(xy 76.2 101.6) (xy 76.2 119.38)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f5950dde-3983-49c9-8dab-5ad815250cee")
+		(uuid "48ac66f9-efe8-4070-a819-77be96dccc4a")
 	)
 	(wire
 		(pts
-			(xy 54.61 123.19) (xy 167.64 123.19)
+			(xy 110.49 76.2) (xy 107.95 73.66)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f669b4d9-8c70-488b-a259-f92646bbd75c")
+		(uuid "4c7648c6-0dfa-4797-a881-8ccf057e99aa")
 	)
 	(wire
 		(pts
-			(xy 198.12 68.58) (xy 200.66 71.12)
+			(xy 101.6 129.54) (xy 100.33 130.81)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "fbe1567c-1b3c-4dc8-beaf-b8c875c3688a")
+		(uuid "5000fb8d-22ef-41f4-944e-f740aea013a3")
+	)
+	(wire
+		(pts
+			(xy 102.87 130.81) (xy 102.87 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "522ba39c-6daa-4944-9116-5156dab61e3c")
+	)
+	(wire
+		(pts
+			(xy 132.08 129.54) (xy 130.81 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5398bc3e-04dc-457e-88e1-dd60f009898c")
+	)
+	(wire
+		(pts
+			(xy 96.52 104.14) (xy 119.38 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "57fef798-e3d9-4ec0-b259-9f9f301a8210")
+	)
+	(wire
+		(pts
+			(xy 163.83 118.11) (xy 161.29 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5e6fbd9a-2d98-4edc-b674-8b133e440387")
+	)
+	(wire
+		(pts
+			(xy 77.47 118.11) (xy 76.2 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "66be53b8-7e89-4960-a9c4-c653e8c74902")
+	)
+	(wire
+		(pts
+			(xy 135.89 130.81) (xy 135.89 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "685e4901-e9b1-4dd2-ac32-f1e3f4710eb1")
+	)
+	(wire
+		(pts
+			(xy 100.33 118.11) (xy 101.6 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "699c90c4-20e0-4fea-8091-5c7b56ca6ed9")
+	)
+	(wire
+		(pts
+			(xy 135.89 102.87) (xy 135.89 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "69e54782-2f7f-4553-8666-df9f64c74ebf")
+	)
+	(wire
+		(pts
+			(xy 149.86 110.49) (xy 149.86 138.43)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6b7c4afa-aca2-4d6e-b9dc-317844548754")
+	)
+	(wire
+		(pts
+			(xy 137.16 119.38) (xy 137.16 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6e4e4d48-ea03-42d3-889d-9af37c5636dd")
+	)
+	(wire
+		(pts
+			(xy 109.22 77.47) (xy 109.22 87.63)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "718c9a4e-dc89-453c-bf4d-f15d804297df")
+	)
+	(wire
+		(pts
+			(xy 76.2 87.63) (xy 85.09 78.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "723f90de-684b-4200-9fad-f0e6b859a37b")
+	)
+	(wire
+		(pts
+			(xy 135.89 118.11) (xy 138.43 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "73d53310-84c2-4d56-8d38-9218fe89f0ed")
+	)
+	(wire
+		(pts
+			(xy 101.6 101.6) (xy 106.68 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "763e6a15-dff1-4562-8f14-d573849c0969")
+	)
+	(wire
+		(pts
+			(xy 83.82 77.47) (xy 83.82 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "77331da3-e2fe-43c7-ae8d-7740657f4394")
+	)
+	(wire
+		(pts
+			(xy 85.09 76.2) (xy 83.82 77.47)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7878768c-4072-4dfc-b9b3-e3673ad7eaae")
+	)
+	(wire
+		(pts
+			(xy 130.81 133.35) (xy 133.35 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "78d561c0-ac09-4a05-97b1-6fd15fe50c65")
+	)
+	(wire
+		(pts
+			(xy 74.93 102.87) (xy 74.93 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "79000a2e-8580-4530-8781-921dca73410e")
+	)
+	(wire
+		(pts
+			(xy 53.34 100.33) (xy 57.15 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8009f616-3b34-49cd-9c89-287b161f6df1")
+	)
+	(wire
+		(pts
+			(xy 85.09 91.44) (xy 82.55 88.9)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "81ae55ed-4487-483b-8481-5cabdfdfe653")
+	)
+	(wire
+		(pts
+			(xy 162.56 129.54) (xy 161.29 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8297655d-08ad-430e-af9b-7b978fa39f0f")
+	)
+	(wire
+		(pts
+			(xy 74.93 130.81) (xy 74.93 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "84f56ec8-9e20-4e2f-bfdf-3d9b3dee5a5a")
+	)
+	(wire
+		(pts
+			(xy 96.52 68.58) (xy 96.52 96.52)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "86fd891c-a9bb-4297-8d7f-18403244c13f")
+	)
+	(wire
+		(pts
+			(xy 106.68 101.6) (xy 109.22 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8745b991-fdbb-4e95-9c77-f9235fb62e8f")
+	)
+	(wire
+		(pts
+			(xy 105.41 102.87) (xy 110.49 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8d95c742-cdea-4b6b-882a-1a6cc69361b3")
+	)
+	(wire
+		(pts
+			(xy 107.95 86.36) (xy 111.76 86.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8e2486c9-a8c1-41ce-9b38-38f56db711d3")
+	)
+	(wire
+		(pts
+			(xy 77.47 101.6) (xy 83.82 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8e6fe057-8bd6-49bd-9cfd-90b81f37f2fc")
+	)
+	(wire
+		(pts
+			(xy 130.81 118.11) (xy 132.08 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8fbbed7f-f7f6-4db4-afdf-0b736eabaaed")
+	)
+	(wire
+		(pts
+			(xy 57.15 104.14) (xy 88.9 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8fbe5071-cbe2-4d37-8636-0871d85e806e")
+	)
+	(wire
+		(pts
+			(xy 137.16 101.6) (xy 137.16 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "90e49f5d-52ee-4ccc-86f1-4151ef004509")
+	)
+	(wire
+		(pts
+			(xy 76.2 101.6) (xy 77.47 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "90f6ef4b-c862-476a-a842-5548e54f02d0")
+	)
+	(wire
+		(pts
+			(xy 102.87 102.87) (xy 102.87 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "94b13a4f-298a-4ca5-92cc-14ad68a05a4c")
+	)
+	(wire
+		(pts
+			(xy 132.08 119.38) (xy 132.08 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a115fb39-a8f9-44cb-976b-bbeb6b86258d")
+	)
+	(wire
+		(pts
+			(xy 107.95 76.2) (xy 109.22 77.47)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a3006aba-964d-426d-8157-f234270305ee")
+	)
+	(wire
+		(pts
+			(xy 110.49 102.87) (xy 133.35 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a5894d18-2399-4bee-b34a-79b49fd2c6d2")
+	)
+	(wire
+		(pts
+			(xy 101.6 101.6) (xy 101.6 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a79b469a-74e6-4940-bf39-4254a5501b25")
+	)
+	(wire
+		(pts
+			(xy 119.38 104.14) (xy 149.86 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a84d6bbc-8180-4200-81c7-a29081c3fdba")
+	)
+	(wire
+		(pts
+			(xy 82.55 102.87) (xy 102.87 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "aadad1ed-eeba-4f24-b697-413715316134")
+	)
+	(wire
+		(pts
+			(xy 132.08 101.6) (xy 137.16 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "acd6baaf-0a75-4af8-8739-e6c0a10e79b1")
+	)
+	(wire
+		(pts
+			(xy 76.2 74.93) (xy 77.47 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "af7292b8-a221-4c24-b45b-c50a10dde011")
+	)
+	(wire
+		(pts
+			(xy 77.47 76.2) (xy 77.47 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "af9f3f40-403c-491b-b659-a09669df4ea1")
+	)
+	(wire
+		(pts
+			(xy 83.82 101.6) (xy 101.6 101.6)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b0510a53-0892-4bcf-a948-c9e56831ac00")
+	)
+	(wire
+		(pts
+			(xy 119.38 104.14) (xy 119.38 110.49)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b98ca4bc-7031-41a8-9b29-a111ec938aff")
+	)
+	(wire
+		(pts
+			(xy 110.49 76.2) (xy 110.49 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c29a0bd0-b4bd-4174-92c2-2ebbeb090c5a")
+	)
+	(wire
+		(pts
+			(xy 88.9 110.49) (xy 88.9 138.43)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c45c2adf-44fa-4673-9253-e83f487ebc7f")
+	)
+	(wire
+		(pts
+			(xy 161.29 118.11) (xy 162.56 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cb04097f-e909-4673-94f5-eb304d175e3e")
+	)
+	(wire
+		(pts
+			(xy 161.29 133.35) (xy 163.83 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cd2771df-0e28-4e9f-a922-ed26e5f0232c")
+	)
+	(wire
+		(pts
+			(xy 162.56 119.38) (xy 162.56 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cf7cb79f-03cd-4658-a90c-10193317c9b3")
+	)
+	(wire
+		(pts
+			(xy 111.76 91.44) (xy 104.14 99.06)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "cfe9f040-6cc0-4cac-8b03-a35aa8deb54e")
+	)
+	(wire
+		(pts
+			(xy 77.47 133.35) (xy 74.93 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d3081c53-eaf6-4b87-bec3-450a7657f4c8")
+	)
+	(wire
+		(pts
+			(xy 163.83 102.87) (xy 163.83 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d4558a74-37a3-4d7c-8079-2662dcb4d941")
+	)
+	(wire
+		(pts
+			(xy 133.35 118.11) (xy 130.81 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d59c49f5-50dc-428b-b1a0-0869147576f7")
+	)
+	(wire
+		(pts
+			(xy 76.2 119.38) (xy 76.2 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d60ba206-2e12-44ee-83f3-26c2b20069f4")
+	)
+	(wire
+		(pts
+			(xy 107.95 118.11) (xy 106.68 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "df8b9684-0f49-4463-9221-aab8fb100e9b")
+	)
+	(wire
+		(pts
+			(xy 133.35 102.87) (xy 135.89 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e1d8ace2-f4d6-4041-8a75-5b481bbe2753")
+	)
+	(wire
+		(pts
+			(xy 138.43 118.11) (xy 137.16 119.38)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e2ae8685-800d-4f4f-8ce4-3688767182cc")
+	)
+	(wire
+		(pts
+			(xy 163.83 130.81) (xy 163.83 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e2f47ae4-9004-496d-a7fc-5bf05b680f9d")
+	)
+	(wire
+		(pts
+			(xy 138.43 133.35) (xy 135.89 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e5047008-e707-4217-9c78-9e71e9fed690")
+	)
+	(wire
+		(pts
+			(xy 60.96 100.33) (xy 63.5 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e6444780-0666-4525-9792-a6be44457af9")
+	)
+	(wire
+		(pts
+			(xy 135.89 102.87) (xy 163.83 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e761bc39-6b9d-4b9e-b836-61efd2bdc6bb")
+	)
+	(wire
+		(pts
+			(xy 111.76 86.36) (xy 111.76 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "eef9a3aa-51b3-4d92-85d6-382530fe046e")
+	)
+	(wire
+		(pts
+			(xy 82.55 76.2) (xy 85.09 73.66)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "efc3085e-81e2-4f12-a2ea-300d72cc2b0c")
+	)
+	(wire
+		(pts
+			(xy 105.41 118.11) (xy 107.95 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f08c7775-8d42-4df3-81b7-89d2ecf899ab")
+	)
+	(wire
+		(pts
+			(xy 101.6 119.38) (xy 101.6 129.54)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f3443598-e10a-4542-9bb2-39e56d5eb416")
+	)
+	(wire
+		(pts
+			(xy 137.16 129.54) (xy 138.43 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f365af9f-62f3-45d4-9d03-cc359d97a8e9")
+	)
+	(wire
+		(pts
+			(xy 105.41 102.87) (xy 105.41 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f577a7f2-bf1d-4d35-8bc8-87481a333e37")
+	)
+	(wire
+		(pts
+			(xy 119.38 110.49) (xy 119.38 138.43)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f7610153-3a79-4e6a-b764-72d1e5499578")
+	)
+	(wire
+		(pts
+			(xy 106.68 129.54) (xy 107.95 130.81)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f8f445f4-04d8-49e1-9d09-c8fb039b0ebd")
+	)
+	(wire
+		(pts
+			(xy 133.35 102.87) (xy 133.35 118.11)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f979b075-ae9a-47a1-80f7-b6e8e8fb14ab")
+	)
+	(wire
+		(pts
+			(xy 88.9 104.14) (xy 88.9 110.49)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f9f62c45-3ad7-4a9b-96eb-f084f59eab97")
+	)
+	(wire
+		(pts
+			(xy 82.55 76.2) (xy 82.55 102.87)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "fcf69fb0-28c5-49d3-9d3c-d43a2cfb3292")
 	)
 	(symbol
-		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 138.43 100.33 0)
+		(lib_id "easyeda2kicad:918-118A2021Y40006")
+		(at 96.52 82.55 180)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -866,29 +2267,31 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "2ce8410b-3361-4817-90cc-51e6513ebcfa")
-		(property "Reference" "J4"
-			(at 138.43 82.55 0)
+		(uuid "041f460d-9b9d-4453-8959-1a56c97f4f7f")
+		(property "Reference" "USB1"
+			(at 99.6381 66.04 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
-		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 138.43 85.09 0)
+		(property "Value" "918-118A2021Y40006"
+			(at 99.6381 68.58 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 142.24 97.79 0)
+		(property "Footprint" "easyeda2kicad:USB-C-SMD_918-118A2021Y40006"
+			(at 96.52 60.96 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -898,8 +2301,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 138.43 100.33 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C399938.pdf"
+			(at 96.52 58.42 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -909,8 +2312,8 @@
 				)
 			)
 		)
-		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 138.43 100.33 0)
+		(property "Description" ""
+			(at 96.52 82.55 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -920,39 +2323,105 @@
 				)
 			)
 		)
-		(pin "B9"
-			(uuid "885322d9-d005-445f-b73d-3acbd67f47c5")
+		(property "Manufacturer" "精拓金"
+			(at 96.52 55.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "SH"
-			(uuid "4b657113-057a-4a4e-88ee-e7809019815a")
+		(property "MPN" "918-118A2021Y40006"
+			(at 96.52 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "A5"
-			(uuid "1625e333-c8e8-4b29-840f-2b37d2549834")
+		(property "LCSC Part" "C399938"
+			(at 96.52 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "B12"
-			(uuid "50d4ade0-7685-419a-842e-99c3595cd014")
+		(pin "7"
+			(uuid "b2117388-e5a3-42f0-b4a3-66188b34ca65")
 		)
-		(pin "A12"
-			(uuid "aec4381c-535a-4a94-84ed-0ec580972565")
+		(pin "1"
+			(uuid "a5a91b0b-e499-4b23-8cff-5da6e8b29fae")
 		)
-		(pin "B5"
-			(uuid "de603279-1eaa-40ad-a3e2-4f8c3354ef12")
+		(pin "5"
+			(uuid "820491ac-a5aa-4abb-98c7-e46b4f851641")
 		)
-		(pin "A9"
-			(uuid "01c71a6e-771b-4c49-a01d-683f66899813")
+		(pin "4"
+			(uuid "e8099069-773d-4c31-852d-e375a06db586")
+		)
+		(pin "6"
+			(uuid "ca928b09-d93f-40d2-8a68-85434da89fa7")
+		)
+		(pin "2"
+			(uuid "8c7b0919-774c-4de4-8bcc-5d4e4b4d33fa")
+		)
+		(pin "3"
+			(uuid "ab3bc3ce-b439-4aca-b5c5-8dcac7be9c6d")
+		)
+		(pin "12"
+			(uuid "4b5286b9-d36d-40ed-ae70-957614de9184")
+		)
+		(pin "8"
+			(uuid "6504e591-0783-4450-a661-79158930b4bc")
+		)
+		(pin "13"
+			(uuid "8928898e-e0e1-445e-822b-ac9c7aa01ca9")
+		)
+		(pin "9"
+			(uuid "751d76c0-e02e-42f9-8cf3-f881e0ab66e7")
+		)
+		(pin "10"
+			(uuid "f0a56d93-132f-4226-9d60-460709ed1bf6")
+		)
+		(pin "16"
+			(uuid "162b6e44-8e78-4077-990b-a3e66610c3c2")
+		)
+		(pin "11"
+			(uuid "bca5df61-a6c5-47b5-be06-922777253094")
+		)
+		(pin "14"
+			(uuid "d692ccc2-aaf2-4a08-8018-84944ab04dd3")
+		)
+		(pin "17"
+			(uuid "f1501b87-bc01-4dfe-baf8-63cc7befc51d")
+		)
+		(pin "15"
+			(uuid "0f01a507-a898-47ae-bf39-2505f072c823")
+		)
+		(pin "18"
+			(uuid "1116cd9c-80a8-4e2a-99c5-23c4c33c3ebb")
 		)
 		(instances
 			(project "usb-power"
 				(path "/fed8277a-5e01-4f81-b39f-f16bc157c813"
-					(reference "J4")
+					(reference "USB1")
 					(unit 1)
 				)
 			)
 		)
 	)
 	(symbol
-		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 102.87 100.33 0)
+		(lib_id "easyeda2kicad:918-118A2021Y40006")
+		(at 88.9 124.46 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -961,29 +2430,31 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "65e78260-984a-4a65-9f2d-fc8ba0b7fb81")
-		(property "Reference" "J3"
-			(at 102.87 82.55 0)
+		(uuid "26b0b89d-34b0-4778-b103-10193c926617")
+		(property "Reference" "USB2"
+			(at 91.0433 107.95 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 102.87 85.09 0)
+		(property "Value" "918-118A2021Y40006"
+			(at 91.0433 110.49 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 106.68 97.79 0)
+		(property "Footprint" "easyeda2kicad:USB-C-SMD_918-118A2021Y40006"
+			(at 88.9 146.05 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -993,8 +2464,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 102.87 100.33 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C399938.pdf"
+			(at 88.9 148.59 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1004,8 +2475,8 @@
 				)
 			)
 		)
-		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 102.87 100.33 0)
+		(property "Description" ""
+			(at 88.9 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1015,39 +2486,105 @@
 				)
 			)
 		)
-		(pin "B9"
-			(uuid "7b2ece62-83b6-4631-9059-c08d80f4a77f")
+		(property "Manufacturer" "精拓金"
+			(at 88.9 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "SH"
-			(uuid "8c3c0899-09fc-4e2c-9943-981e7bc0f609")
+		(property "MPN" "918-118A2021Y40006"
+			(at 88.9 153.67 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "A5"
-			(uuid "298ab8de-47f4-4504-a05a-89f4a9e6f54d")
+		(property "LCSC Part" "C399938"
+			(at 88.9 156.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "B12"
-			(uuid "1fab77c9-8d51-4d40-8596-c6b32aff5f86")
+		(pin "7"
+			(uuid "c2671cb0-7e44-4b36-a589-148db6391b1a")
 		)
-		(pin "A12"
-			(uuid "3661f1da-44c8-4d75-bf48-2c06a8b63973")
+		(pin "1"
+			(uuid "dab6c78e-015b-4e91-b2fc-07ae070cf9a9")
 		)
-		(pin "B5"
-			(uuid "75a10b19-301e-49d1-a816-e352426ccf4c")
+		(pin "5"
+			(uuid "f15aa680-e1a6-4615-a420-0172a28a83f6")
 		)
-		(pin "A9"
-			(uuid "d30a107c-57af-4cfb-8115-3ab8d839c3df")
+		(pin "4"
+			(uuid "83fe9b43-7a60-43eb-a89e-52670946209b")
+		)
+		(pin "6"
+			(uuid "70379ab0-13f7-4a40-a5d5-f4e9ffbae09b")
+		)
+		(pin "2"
+			(uuid "80c04312-0d51-4467-b40f-50b0e6ee629e")
+		)
+		(pin "3"
+			(uuid "7f96744a-64f2-4693-95c8-e8f619afdf6e")
+		)
+		(pin "12"
+			(uuid "3098c50b-6879-44ef-a766-33cbf4f1a5b2")
+		)
+		(pin "8"
+			(uuid "d7b88261-e731-4749-8a31-a32979710db9")
+		)
+		(pin "13"
+			(uuid "91f3fa34-4d02-4320-aa23-75e08687d264")
+		)
+		(pin "9"
+			(uuid "3c47deaa-a0d0-408d-afd4-dd4b99316d53")
+		)
+		(pin "10"
+			(uuid "b6fad236-3310-42a9-920c-d7748372f558")
+		)
+		(pin "16"
+			(uuid "83e0dcf3-595a-48f6-a065-e3c7526b2829")
+		)
+		(pin "11"
+			(uuid "25e7019b-844c-4906-ae58-0858a2ed1d41")
+		)
+		(pin "14"
+			(uuid "500f233f-1828-46d1-aea1-ae0532989d57")
+		)
+		(pin "17"
+			(uuid "2f81a106-9652-4f01-81c6-a07188f311d1")
+		)
+		(pin "15"
+			(uuid "52404434-d34d-4dac-86b7-aef8bb1518ac")
+		)
+		(pin "18"
+			(uuid "bd8484ec-0693-439c-8863-19105245f6d8")
 		)
 		(instances
 			(project "usb-power"
 				(path "/fed8277a-5e01-4f81-b39f-f16bc157c813"
-					(reference "J3")
+					(reference "USB2")
 					(unit 1)
 				)
 			)
 		)
 	)
 	(symbol
-		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 69.85 100.33 0)
+		(lib_id "easyeda2kicad:918-118A2021Y40006")
+		(at 119.38 124.46 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1056,29 +2593,31 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "96c75c46-fd0b-4001-8c47-ae0e68a9e012")
-		(property "Reference" "J2"
-			(at 69.85 82.55 0)
+		(uuid "883f9a6f-54ab-4f10-881c-52f97518ff74")
+		(property "Reference" "USB3"
+			(at 121.5233 107.95 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 69.85 85.09 0)
+		(property "Value" "918-118A2021Y40006"
+			(at 121.5233 110.49 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 73.66 97.79 0)
+		(property "Footprint" "easyeda2kicad:USB-C-SMD_918-118A2021Y40006"
+			(at 119.38 146.05 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1088,8 +2627,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 69.85 100.33 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C399938.pdf"
+			(at 119.38 148.59 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1099,8 +2638,8 @@
 				)
 			)
 		)
-		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 69.85 100.33 0)
+		(property "Description" ""
+			(at 119.38 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1110,134 +2649,105 @@
 				)
 			)
 		)
-		(pin "B9"
-			(uuid "d6a7507e-3d7f-4cde-9f16-6ae0696ad3d7")
+		(property "Manufacturer" "精拓金"
+			(at 119.38 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "SH"
-			(uuid "5695c11b-5fc5-47eb-a6eb-16abc4953463")
+		(property "MPN" "918-118A2021Y40006"
+			(at 119.38 153.67 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "A5"
-			(uuid "c7bd8dc5-872c-4222-be53-dca3b14ceb95")
+		(property "LCSC Part" "C399938"
+			(at 119.38 156.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "B12"
-			(uuid "6a266ea8-874a-4d34-8a2c-7bc300e3bcc9")
+		(pin "7"
+			(uuid "600abec8-cc50-4b00-91bd-743a59920815")
 		)
-		(pin "A12"
-			(uuid "e77159e1-7eaf-4bfc-806a-8acaea0eb13c")
+		(pin "1"
+			(uuid "c4cbe789-6240-4daa-a143-b374ce1e6031")
 		)
-		(pin "B5"
-			(uuid "3e211ad6-29f3-46fa-a286-97762c387934")
+		(pin "5"
+			(uuid "d9721900-bf95-4cfe-a124-cbf8e3325892")
 		)
-		(pin "A9"
-			(uuid "8dbd2e81-740a-4b66-acb7-1d3e90c449a9")
+		(pin "4"
+			(uuid "451fd28e-de19-46ed-a9f1-241712d1f121")
+		)
+		(pin "6"
+			(uuid "e6633670-9627-4fbd-9951-2c0e86d1a759")
+		)
+		(pin "2"
+			(uuid "ea9721d4-4cdf-4935-91d1-4c6f54fe69da")
+		)
+		(pin "3"
+			(uuid "4d88ff0c-b4ef-40d1-967e-7bfd56019355")
+		)
+		(pin "12"
+			(uuid "c94f4319-c274-42cb-b95d-54c62b9b04b9")
+		)
+		(pin "8"
+			(uuid "c9b33362-5c0e-4a83-80e2-165af0f53c4d")
+		)
+		(pin "13"
+			(uuid "e7b5b421-82e2-4f39-aa63-65cd33c5e94f")
+		)
+		(pin "9"
+			(uuid "6836f520-7e68-4444-829d-6265578045c6")
+		)
+		(pin "10"
+			(uuid "ae27e39f-1988-424b-95e1-cfe89db4c482")
+		)
+		(pin "16"
+			(uuid "3848cf36-6999-448f-914e-57c74fd17763")
+		)
+		(pin "11"
+			(uuid "36bb016c-cad0-40df-8b3c-e5cd3e6bc82d")
+		)
+		(pin "14"
+			(uuid "a40070ac-c65d-46c8-861a-2a2a72512b95")
+		)
+		(pin "17"
+			(uuid "f98a8416-2bf8-4ca6-9ab3-d69dd48670d3")
+		)
+		(pin "15"
+			(uuid "040f0a68-5cea-46ba-8d79-fce438a7605b")
+		)
+		(pin "18"
+			(uuid "8c87c6c3-cdeb-4a48-b688-da5105759f34")
 		)
 		(instances
 			(project "usb-power"
 				(path "/fed8277a-5e01-4f81-b39f-f16bc157c813"
-					(reference "J2")
+					(reference "USB3")
 					(unit 1)
 				)
 			)
 		)
 	)
 	(symbol
-		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 215.9 63.5 0)
-		(mirror y)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "9d1fff13-9e73-4914-a0d1-bc814ac5c44b")
-		(property "Reference" "J5"
-			(at 215.9 45.72 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 215.9 48.26 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 212.09 60.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 215.9 63.5 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 215.9 63.5 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "B9"
-			(uuid "14189ebc-ded5-4c00-9f70-9513c08dda3b")
-		)
-		(pin "SH"
-			(uuid "f8d1031f-408b-4107-b404-0c848a12e75a")
-		)
-		(pin "A5"
-			(uuid "170398ad-61f8-4dd0-961f-5ff2b79115c9")
-		)
-		(pin "B12"
-			(uuid "72c35175-6411-4fcc-b055-b9520282797a")
-		)
-		(pin "A12"
-			(uuid "3f8ae2d6-c703-4900-9b49-072970c57a86")
-		)
-		(pin "B5"
-			(uuid "fd5434f4-bc81-4fef-b0a9-d6e38e18ceb1")
-		)
-		(pin "A9"
-			(uuid "6de5f2a6-0244-4aad-80de-e5910d4fa8b9")
-		)
-		(instances
-			(project "usb-power"
-				(path "/fed8277a-5e01-4f81-b39f-f16bc157c813"
-					(reference "J5")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 175.26 100.33 0)
+		(lib_id "easyeda2kicad:918-118A2021Y40006")
+		(at 149.86 124.46 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1246,29 +2756,31 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "f24fd358-0d29-4b9d-9788-687e1838f3b1")
-		(property "Reference" "J6"
-			(at 175.26 82.55 0)
+		(uuid "8fe092e5-a668-4188-985c-45c09bc0ed66")
+		(property "Reference" "USB4"
+			(at 152.0033 107.95 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 175.26 85.09 0)
+		(property "Value" "918-118A2021Y40006"
+			(at 152.0033 110.49 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 179.07 97.79 0)
+		(property "Footprint" "easyeda2kicad:USB-C-SMD_918-118A2021Y40006"
+			(at 149.86 146.05 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1278,8 +2790,8 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 175.26 100.33 0)
+		(property "Datasheet" "https://www.lcsc.com/datasheet/C399938.pdf"
+			(at 149.86 148.59 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1289,8 +2801,8 @@
 				)
 			)
 		)
-		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 175.26 100.33 0)
+		(property "Description" ""
+			(at 149.86 124.46 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1300,31 +2812,97 @@
 				)
 			)
 		)
-		(pin "B9"
-			(uuid "c63281de-acc9-4224-aba7-b3001d842110")
+		(property "Manufacturer" "精拓金"
+			(at 149.86 151.13 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "SH"
-			(uuid "5636ed82-5bc8-4b3a-8439-a335795697e8")
+		(property "MPN" "918-118A2021Y40006"
+			(at 149.86 153.67 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "A5"
-			(uuid "f3559dac-867c-44c6-aa2c-82c2f7b3f70f")
+		(property "LCSC Part" "C399938"
+			(at 149.86 156.21 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
 		)
-		(pin "B12"
-			(uuid "793404ce-2b33-4540-9120-e965bbd69024")
+		(pin "7"
+			(uuid "e65e27c3-746a-4513-bea3-02eb0225f7a7")
 		)
-		(pin "A12"
-			(uuid "e988b08d-2508-4dfd-af95-075eefea9aa9")
+		(pin "1"
+			(uuid "35fe9915-6919-4c53-b2ef-88f67d3ad49d")
 		)
-		(pin "B5"
-			(uuid "ffc19b11-7846-4e1a-9276-024aef501591")
+		(pin "5"
+			(uuid "1f56a76a-b615-4a34-beb6-2ee16218a7de")
 		)
-		(pin "A9"
-			(uuid "5d6743c2-3804-46f1-a684-f4eecb226ea0")
+		(pin "4"
+			(uuid "f2ef877c-11aa-4eae-93d9-64d44db54e72")
+		)
+		(pin "6"
+			(uuid "4af10880-6edc-4ac7-9c9d-d4bcd9710f75")
+		)
+		(pin "2"
+			(uuid "98c77bb2-035a-4f65-95c8-b2dd34dafa3f")
+		)
+		(pin "3"
+			(uuid "54fa51a2-9223-40ec-8fce-3825531f2693")
+		)
+		(pin "12"
+			(uuid "eb59e608-fb96-4b37-a413-7af8c48aefb6")
+		)
+		(pin "8"
+			(uuid "05a1cd11-a7ea-4f10-bcc3-854ad4c5f122")
+		)
+		(pin "13"
+			(uuid "a2577d98-ba37-44d3-b132-636311fdfa7a")
+		)
+		(pin "9"
+			(uuid "ca6b6f17-3dec-40a8-a63d-493abe34040a")
+		)
+		(pin "10"
+			(uuid "2aceec24-9e87-48c7-a664-ea2613517e7b")
+		)
+		(pin "16"
+			(uuid "944c122f-66c6-4896-9c79-a1f4c9aa7f01")
+		)
+		(pin "11"
+			(uuid "f193a370-1f0f-4b38-a721-7af07de3acf8")
+		)
+		(pin "14"
+			(uuid "f2d38ee0-37be-4af2-8ae3-505483cb3e8a")
+		)
+		(pin "17"
+			(uuid "8e959062-91fe-4f13-adeb-727eb9944808")
+		)
+		(pin "15"
+			(uuid "bd814101-50ca-40aa-a342-e5e9d938e895")
+		)
+		(pin "18"
+			(uuid "99c90096-af72-4fef-97b0-d31ab781ecff")
 		)
 		(instances
 			(project "usb-power"
 				(path "/fed8277a-5e01-4f81-b39f-f16bc157c813"
-					(reference "J6")
+					(reference "USB4")
 					(unit 1)
 				)
 			)
@@ -1332,7 +2910,7 @@
 	)
 	(symbol
 		(lib_id "Connector:USB_C_Receptacle_PowerOnly_6P")
-		(at 62.23 63.5 0)
+		(at 60.96 82.55 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -1343,7 +2921,7 @@
 		(fields_autoplaced yes)
 		(uuid "fc75da60-1508-432c-9e5a-a415736e4217")
 		(property "Reference" "J1"
-			(at 62.23 45.72 0)
+			(at 60.96 64.77 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1353,7 +2931,7 @@
 			)
 		)
 		(property "Value" "USB_C_Receptacle_PowerOnly_6P"
-			(at 62.23 48.26 0)
+			(at 60.96 67.31 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1362,8 +2940,8 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"
-			(at 66.04 60.96 0)
+		(property "Footprint" "easyeda2kicad:USB-C-SMD_TYPE-C--015"
+			(at 64.77 80.01 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1374,7 +2952,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 62.23 63.5 0)
+			(at 60.96 82.55 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1385,7 +2963,7 @@
 			)
 		)
 		(property "Description" "USB Power-Only 6P Type-C Receptacle connector"
-			(at 62.23 63.5 0)
+			(at 60.96 82.55 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

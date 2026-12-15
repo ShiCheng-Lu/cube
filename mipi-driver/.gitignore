@@ -1,2 +1,4 @@
 outputs/
 .pi-release
+*.ko
+*.dtbo
