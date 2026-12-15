@@ -466,9 +466,9 @@ int main(int argc, char** argv) {
             }
         }
 #else
-        (void)track;
-        (void)cameraFov;
-        (void)cameraRoll;
+        // (void)track;
+        // (void)cameraFov;
+        // (void)cameraRoll;
 #endif
 
         if (kms) {
