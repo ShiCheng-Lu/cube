@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 
+#include <vector>
+
 struct GLFWwindow;
 
 /**
@@ -19,23 +21,18 @@ public:
     bool shouldClose() const;
     void pollEvents() const;
 
-    /// number of left clicks (press and release without dragging) since the last call
-    int takeClicks();
-
-    /// how far, in framebuffer pixels (y down), the mouse has been dragged with
-    /// the left button since the last call, if the drag started inside
-    /// `region` (x, y, width, height); otherwise 0
-    glm::vec2 takeDrag(glm::ivec4 region);
+    /// how far the mouse moved with the right button held since the last
+    /// call, in framebuffer pixels
+    glm::vec2 takeRightDrag();
+    /// whether the left button is down, and where the mouse is (framebuffer pixels, y down)
+    bool leftDown() const;
+    glm::vec2 cursor() const;
+    /// keys pressed since the last call (GLFW key codes, e.g. 'V')
+    std::vector<int> takeKeyPresses();
 
 private:
-    void onButton(int button, int action);
-    void onCursor(double x, double y);
-
     GLFWwindow* window_ = nullptr;
-    int clicks_ = 0;
-    bool pressed_ = false;
-    glm::vec2 cursor_{0.0f};     // framebuffer pixels
-    glm::vec2 pressedAt_{0.0f};
-    glm::vec2 dragged_{0.0f};    // since the last takeDrag
-    float travelled_ = 0.0f;     // since the press, to tell a click from a drag
+    glm::vec2 rightDrag_{0.0f};
+    glm::vec2 lastCursor_{0.0f};
+    std::vector<int> keyPresses_;
 };

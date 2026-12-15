@@ -1,0 +1,19 @@
+# Starts cube on the Pi's screens at boot. Install it (from outputs/release,
+# see README.md) with @USER@ and @DIR@ filled in.
+[Unit]
+Description=cube: the model on the cube's three screens
+# The screens and the touchscreen are set up by then
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service systemd-user-sessions.service
+
+[Service]
+User=@USER@
+SupplementaryGroups=video render input
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/cube --kms
+# The menu's SHUT DOWN exits cleanly (and powers off); anything else starts it again
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
