@@ -70,6 +70,10 @@ static uint unlock_delay_ms = 2;
 module_param(unlock_delay_ms, uint, 0644);
 MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
 
+static bool skip_reset;
+module_param(skip_reset, bool, 0444);
+MODULE_PARM_DESC(skip_reset, "Don't soft-reset the chip when it first answers (set at load)");
+
 /* Lets the report address be tried without rebuilding or reloading */
 static uint report_address;
 module_param(report_address, uint, 0644);
@@ -85,6 +89,9 @@ struct jd_touch {
 	bool warned_id;
 	unsigned long retry_at;		/* jiffies */
 	u8 last[JD_REPORT_LEN];
+	/* Transfer buffers, allocated apart from this struct so they're DMA-safe */
+	u8 *cmd;
+	u8 *rx;
 };
 
 static int jd_unlock(struct jd_touch *ts)
@@ -108,24 +115,35 @@ static int jd_unlock(struct jd_touch *ts)
 
 static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
 {
-	u8 cmd[6] = { JD_READ };
 	struct i2c_msg msgs[] = {
-		{ .addr = ts->client->addr, .len = sizeof(cmd), .buf = cmd },
-		{ .addr = ts->client->addr, .flags = I2C_M_RD,
-		  .len = len, .buf = buf },
+		{ .addr = ts->client->addr, .flags = I2C_M_DMA_SAFE,
+		  .len = 6, .buf = ts->cmd },
+		{ .addr = ts->client->addr, .flags = I2C_M_RD | I2C_M_DMA_SAFE,
+		  .len = len, .buf = ts->rx },
 	};
 	int ret;
+
+	if (len > JD_REPORT_LEN)
+		return -EINVAL;
 
 	ret = jd_unlock(ts);
 	if (ret)
 		return ret;
 
-	put_unaligned_be32(address, &cmd[1]);
-	cmd[5] = len - 1;
+	ts->cmd[0] = JD_READ;
+	put_unaligned_be32(address, &ts->cmd[1]);
+	ts->cmd[5] = len - 1;
+	memset(ts->rx, 0xee, len);	/* so bytes the chip never sent stand out */
 	ret = i2c_transfer(ts->client->adapter, msgs, ARRAY_SIZE(msgs));
+	if (debug)
+		dev_info(&ts->client->dev, "read %*ph -> %d, %u bytes\n",
+			 6, ts->cmd, ret, len);
 	if (ret < 0)
 		return ret;
-	return ret == ARRAY_SIZE(msgs) ? 0 : -EIO;
+	if (ret != ARRAY_SIZE(msgs))
+		return -EIO;
+	memcpy(buf, ts->rx, len);
+	return 0;
 }
 
 static int jd_write(struct jd_touch *ts, u32 address, u8 value)
@@ -167,6 +185,11 @@ static int jd_start(struct jd_touch *ts)
 	if (i == ARRAY_SIZE(jd_chip_ids) && !ts->warned_id) {
 		dev_warn(dev, "unknown chip id %04x, trying anyway\n", chip);
 		ts->warned_id = true;
+	}
+
+	if (skip_reset) {
+		memset(ts->last, 0, sizeof(ts->last));
+		return 0;
 	}
 
 	/* Soft reset and POR init go together (doc/Jadard_TP.md) */
@@ -266,6 +289,10 @@ static int jd_probe(struct i2c_client *client)
 
 	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
 	if (!ts)
+		return -ENOMEM;
+	ts->cmd = devm_kzalloc(dev, 6, GFP_KERNEL);
+	ts->rx = devm_kzalloc(dev, JD_REPORT_LEN, GFP_KERNEL);
+	if (!ts->cmd || !ts->rx)
 		return -ENOMEM;
 	ts->client = client;
 	ts->report_address = JD_REPORT_ADDRESS;
