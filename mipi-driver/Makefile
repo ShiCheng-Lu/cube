@@ -62,11 +62,6 @@ $(OUT)/$(OVERLAY).dtbo: $(DTS_FILE)
 	cpp -nostdinc -I $(KDIR)/include -undef -x assembler-with-cpp $< $(OUT)/$(OVERLAY).pre.dts
 	dtc -@ -I dts -O dtb -o $@ $(OUT)/$(OVERLAY).pre.dts
 
-# Copy the finished module and overlay next to the source, where git tracks them
-export: all
-	cp $(addprefix $(OUT)/,$(MODULES)) $(OUT)/$(OVERLAY).dtbo $(CURDIR)/
-
-# Only removes outputs/; exported copies are kept
 clean:
 	rm -rf $(OUT)
 
@@ -188,4 +183,4 @@ bootstrap-wsl:
 	echo "$$PI_REL" > $(CURDIR)/.pi-release
 	echo "Ready: run 'make' to cross-compile for $$PI_REL"
 
-.PHONY: all module overlay export clean bootstrap bootstrap-rpi bootstrap-wsl
+.PHONY: all module overlay clean bootstrap bootstrap-rpi bootstrap-wsl

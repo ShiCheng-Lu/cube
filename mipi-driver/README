@@ -8,13 +8,10 @@ Files
   vc4-kms-dsi-ht05s-30mi-a1-overlay.dts   device tree overlay for the panel
   Makefile, Kbuild                        build (Kbuild lists the module's objects)
 
-Build outputs (in outputs/, with the intermediate files; git-ignored)
+Build outputs (in outputs/, with the intermediate files; not tracked by git)
   outputs/panel-jadard-jd9365tx.ko        panel kernel module
   outputs/touch-jadard-jd9365tx.ko        touch kernel module
   outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo  compiled overlay
-
-`make export` copies the .ko and .dtbo next to the source, where they are
-tracked by git (`make clean` leaves those copies alone).
 
 The driver needs kernel 6.12 or newer (it uses `mipi_dsi_multi_context`).
 
@@ -30,7 +27,6 @@ make bootstrap  # once; runs bootstrap-wsl or bootstrap-rpi depending on
 make            # module + overlay
 make module   # module only
 make overlay  # overlay only
-make export     # build, then copy the .ko and .dtbo here (tracked by git)
 make clean      # deletes outputs/
 ```
 
@@ -56,7 +52,8 @@ before running `make`.
 ```
 make bootstrap PI_REL=6.18.50+rpt-rpi-2712    # <-- the Pi's `uname -r`
 make
-scp outputs/*.ko outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo pi@<pi-host>:~
+ssh pi@<pi-host> mkdir -p mipi-driver/outputs
+scp outputs/*.ko outputs/*.dtbo pi@<pi-host>:mipi-driver/outputs/
 ```
 
 `make bootstrap` in WSL runs `bootstrap-wsl`, which saves `PI_REL` in
@@ -109,16 +106,16 @@ self-built kernel), and this method won't work for it.
 
 ## Install on the Pi
 
-Run from the directory holding the `.ko` and `.dtbo` (`outputs/` for A, `~` for B).
+Run from this directory (A) or `~/mipi-driver` (B), the one holding `outputs/`.
 
 ```
 # Kernel modules (-D -t creates updates/ if it isn't there yet)
 sudo install -D -m 644 -t /lib/modules/$(uname -r)/updates/ \
-    panel-jadard-jd9365tx.ko touch-jadard-jd9365tx.ko
+    outputs/panel-jadard-jd9365tx.ko outputs/touch-jadard-jd9365tx.ko
 sudo depmod -a
 
 # Overlay
-sudo cp vc4-kms-dsi-ht05s-30mi-a1.dtbo /boot/firmware/overlays/
+sudo install -m 644 -t /boot/firmware/overlays/ outputs/vc4-kms-dsi-ht05s-30mi-a1.dtbo
 ```
 
 Add to `/boot/firmware/config.txt`, then reboot:
@@ -172,8 +169,14 @@ sudo evtest > /dev/null &       # something must open the device to poll it
 dmesg -w | grep report
 ```
 
-If the chip keeps its report elsewhere, set the address in the overlay's
-touchscreen node, e.g. `jadard,report-address = <0x20011120>;`.
+To try another report address while it runs (watch dmesg as you touch):
+
+```
+echo 0x20011120 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/report_address
+```
+
+Once one works, make it stick in the overlay's touchscreen node, e.g.
+`jadard,report-address = <0x20011120>;` (or in the driver's default).
 
 
 ## Notes

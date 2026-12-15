@@ -63,6 +63,12 @@ static bool debug;
 module_param(debug, bool, 0644);
 MODULE_PARM_DESC(debug, "Log every touch report that changes");
 
+/* Lets the report address be tried without rebuilding or reloading */
+static uint report_address;
+module_param(report_address, uint, 0644);
+MODULE_PARM_DESC(report_address,
+		 "Where to read touch reports (0: the device tree's, else 0x20021120)");
+
 struct jd_touch {
 	struct i2c_client *client;
 	struct input_dev *input;
@@ -194,6 +200,11 @@ static void jd_poll(struct input_dev *input)
 			 ts->report_address);
 	}
 
+	if (report_address && report_address != ts->report_address) {
+		ts->report_address = report_address;
+		memset(ts->last, 0, sizeof(ts->last));
+		dev_info(dev, "reading reports at %08x\n", ts->report_address);
+	}
 	ret = jd_read(ts, ts->report_address, report, sizeof(report));
 	if (ret) {
 		/* Usually the panel driver holding the shared reset */
