@@ -112,9 +112,9 @@ self-built kernel), and this method won't work for it.
 Run from the directory holding the `.ko` and `.dtbo` (`outputs/` for A, `~` for B).
 
 ```
-# Kernel module
-sudo install -D -m 644 panel-jadard-jd9365tx.ko /lib/modules/$(uname -r)/updates/
-sudo install -D -m 644 touch-jadard-jd9365tx.ko /lib/modules/$(uname -r)/updates/panel-jadard-jd9365tx.ko
+# Kernel modules (-D -t creates updates/ if it isn't there yet)
+sudo install -D -m 644 -t /lib/modules/$(uname -r)/updates/ \
+    panel-jadard-jd9365tx.ko touch-jadard-jd9365tx.ko
 sudo depmod -a
 
 # Overlay

@@ -33,7 +33,7 @@ make -C outputs/build-debug -j        # outputs/debug/cube
 Run from the output directory, so the app finds `shaders/`:
 
 ```
-cd outputs/release && ./cube
+outputs/release/cube
 ```
 
 Clean with `rm -rf outputs`.
