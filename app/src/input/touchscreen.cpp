@@ -43,6 +43,7 @@ struct Touchscreen::Impl {
         int y = 0;
     };
     std::array<Slot, kMaxSlots> slots;
+    int slotCount = 0;   // how many the device has (at most kMaxSlots)
     int slot = 0;
     bool dropped = false;   // events were lost: skip until the next report
     std::vector<Touch> touches;
@@ -53,7 +54,8 @@ struct Touchscreen::Impl {
 
     void commit() {
         touches.clear();
-        for (const Slot& s : slots) {
+        for (int i = 0; i < slotCount; ++i) {
+            const Slot& s = slots[size_t(i)];
             if (s.id >= 0) touches.push_back({s.id, {x.normalize(s.x), y.normalize(s.y)}});
         }
     }
@@ -67,7 +69,8 @@ struct Touchscreen::Impl {
             } request{};
             request.code = code;
             if (ioctl(fd, EVIOCGMTSLOTS(sizeof(request)), &request) != 0) continue;
-            for (int i = 0; i < kMaxSlots; ++i) {
+            // The kernel fills only the device's own slots
+            for (int i = 0; i < slotCount; ++i) {
                 int& field = code == ABS_MT_TRACKING_ID ? slots[size_t(i)].id
                            : code == ABS_MT_POSITION_X  ? slots[size_t(i)].x
                                                         : slots[size_t(i)].y;
@@ -111,6 +114,8 @@ std::unique_ptr<Touchscreen> Touchscreen::open(const std::string& name) {
         Impl& d = *touchscreen->impl_;
         d.fd = fd;
         d.path = node.string();
+        input_absinfo slots{};
+        d.slotCount = ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slots) == 0 ? std::min(slots.maximum + 1, kMaxSlots) : 1;
         d.x = axisOf(fd, ABS_MT_POSITION_X);
         d.y = axisOf(fd, ABS_MT_POSITION_Y);
         d.resync();
@@ -148,7 +153,7 @@ bool Touchscreen::poll() {
                 d.slot = e.value;
                 continue;
             }
-            if (d.slot < 0 || d.slot >= kMaxSlots) continue;
+            if (d.slot < 0 || d.slot >= d.slotCount) continue;
             Impl::Slot& s = d.slots[size_t(d.slot)];
             switch (e.code) {
             case ABS_MT_TRACKING_ID: s.id = e.value; break;

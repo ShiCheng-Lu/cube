@@ -42,7 +42,8 @@
 #define JD_READ			0xf3
 
 #define JD_REG_CHIP_ID		0x40008076
-#define JD_CHIP_ID		0x9032
+/* 0x9032 per doc/Jadard_TP.md and the JD9366TC; the cube's panels answer 0x9084 */
+static const u16 jd_chip_ids[] = { 0x9032, 0x9084 };
 #define JD_REG_SOFT_RESET	0x40008004
 #define JD_SOFT_RESET		0xa5
 #define JD_REG_POR_INIT		0x40008081
@@ -68,6 +69,7 @@ struct jd_touch {
 	struct touchscreen_properties props;
 	u32 report_address;
 	bool ready;
+	bool warned_id;
 	unsigned long retry_at;		/* jiffies */
 	u8 last[JD_REPORT_LEN];
 };
@@ -127,15 +129,23 @@ static int jd_start(struct jd_touch *ts)
 {
 	struct device *dev = &ts->client->dev;
 	u8 id[2];
-	int ret;
+	u16 chip;
+	int i, ret;
 
 	ret = jd_read(ts, JD_REG_CHIP_ID, id, sizeof(id));
 	if (ret)
 		return ret;
-	if (get_unaligned_le16(id) != JD_CHIP_ID) {
-		dev_warn_ratelimited(dev, "unexpected chip id %04x (want %04x)\n",
-				     get_unaligned_le16(id), JD_CHIP_ID);
-		return -ENODEV;
+	chip = get_unaligned_le16(id);
+	for (i = 0; i < ARRAY_SIZE(jd_chip_ids); i++)
+		if (chip == jd_chip_ids[i])
+			break;
+	/*
+	 * An unknown id still means a Jadard chip answered the backdoor, so
+	 * carry on; say so once in case it's something else entirely.
+	 */
+	if (i == ARRAY_SIZE(jd_chip_ids) && !ts->warned_id) {
+		dev_warn(dev, "unknown chip id %04x, trying anyway\n", chip);
+		ts->warned_id = true;
 	}
 
 	/* Soft reset and POR init go together (doc/Jadard_TP.md) */
@@ -180,7 +190,8 @@ static void jd_poll(struct input_dev *input)
 			return;
 		}
 		ts->ready = true;
-		dev_info(dev, "touch controller ready\n");
+		dev_info(dev, "touch controller ready, reading reports at %08x\n",
+			 ts->report_address);
 	}
 
 	ret = jd_read(ts, ts->report_address, report, sizeof(report));

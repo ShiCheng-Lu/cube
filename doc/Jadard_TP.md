@@ -25,7 +25,7 @@
     Interrupt triggers on falling edge, and is auto cleared, while touch is detected, interrupt is continuously re-triggered.
 
 ## Other address
-    Chip ID:    0x40008076 (read only, return 0x9032, can be used to check for for liveliness)
+    Chip ID:    0x40008076 (read only, return 0x9032 (0x9084 on the cube's panels), can be used to check for for liveliness)
     Soft reset: 0x40008004 (write with value 0xA5 to soft reset chip)
     Por init:   0x40008081 (write with value 0x00 to refresh touch panel parameters)
 
