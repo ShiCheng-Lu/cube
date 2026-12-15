@@ -149,8 +149,8 @@ about the wiring shape the driver:
 
 The driver reads the report 16 bytes at a time: on the Pi 5, longer reads
 from the driver come back as their first byte repeated (32 fails), though
-`i2ctransfer` can read it all at once. `read_chunk` in
-/sys/module/touch_jadard_jd9365tx/parameters/ changes the size.
+`i2ctransfer` can read it all at once. It reads only the first 9 of the
+report's 10 points (48 bytes, three reads); the 10th never read back right.
 
 The driver polls only while something has the input device open (an app, or
 evtest). Check it with:
@@ -165,25 +165,21 @@ Coordinates are panel-native, 0..719. `touchscreen-inverted-x`,
 `touchscreen-inverted-y` and `touchscreen-swapped-x-y` can be added to the
 overlay's touchscreen node if they need flipping.
 
-Touch reports are read at 0x20011120. Their layout comes from a driver for
-the JD9366TC, the same chip family (which keeps them at 0x20021120), because
-the vendor notes here don't describe it. If touches don't come through, or
-land in the wrong place, log the raw reports:
+Touch reports are read at 0x20011120 (the JD9366TC, the same chip family,
+keeps them at 0x20021120); a panel that keeps them elsewhere can set
+`jadard,report-address = <...>;` in the overlay's touchscreen node. The report
+format is in doc/Jadard_TP.md. To look at raw reports by hand, quit anything
+using the touchscreen (the driver then stops polling) and, with `i2c-dev`
+loaded:
 
 ```
-echo 1 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/debug
-sudo evtest > /dev/null &       # something must open the device to poll it
-dmesg -w | grep report
+sudo modprobe i2c-dev
+i2ctransfer -f -y 11 w6@0x68 0xf2 0xaa 0x55 0x0f 0xf0 0x68
+i2ctransfer -f -y 11 w6@0x68 0xf3 0x20 0x01 0x11 0x20 0x2f r48
 ```
 
-To try another report address while it runs (watch dmesg as you touch):
-
-```
-echo 0x20021120 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/report_address
-```
-
-Once one works, make it stick in the overlay's touchscreen node, e.g.
-`jadard,report-address = <0x20021120>;` (or in the driver's default).
+The poll interval (4 ms) can be changed while it runs, up to 2000 ms, in
+`/sys/class/input/eventN/device/poll`.
 
 
 ## Notes

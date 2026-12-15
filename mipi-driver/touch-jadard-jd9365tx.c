@@ -17,8 +17,8 @@
  *   write: F2 <addr32 big-endian> <value>
  *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
  * The read must be one combined transfer; with a STOP in between the chip
- * returns zeros. No wait is needed after the unlock (unlock_delay_ms). Reads
- * are at most read_chunk (16) bytes: longer ones come back garbled.
+ * returns zeros. No wait is needed after the unlock. Reads are at most
+ * JD_READ_CHUNK (16) bytes: longer ones come back garbled.
  *
  * Touch report: 53 bytes at 0x20011120 on the cube's panels (0x20021120 on
  * the JD9366TC, the same family; jadard,report-address overrides it).
@@ -31,7 +31,6 @@
  *                  under a finger, maybe its size; unused here
  * Only the first 48 bytes (9 points) are read: three 16-byte reads. The 10th
  * point never came through right, though byte 0 counted 10 fingers.
- * Load with debug=1 to log every report that changes.
  */
 
 #include <linux/delay.h>
@@ -70,28 +69,12 @@ static const u16 jd_chip_ids[] = { 0x9032, 0x9084 };
 /* How often to look for the chip while it isn't answering */
 #define JD_RETRY_MS		500
 
-static bool debug;
-module_param(debug, bool, 0644);
-MODULE_PARM_DESC(debug, "Log every touch report that changes");
-
-static uint unlock_delay_ms;
-module_param(unlock_delay_ms, uint, 0644);
-MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
-
 /*
  * Reads longer than this come back as their first byte repeated (found on the
  * Pi 5: 16 bytes work, 32 don't; i2ctransfer can read 53 at once). Likely the
  * pause while the I2C controller's FIFO is refilled mid-read.
  */
-static uint read_chunk = 16;
-module_param(read_chunk, uint, 0644);
-MODULE_PARM_DESC(read_chunk, "Read the touch report this many bytes at a time");
-
-/* Lets the report address be tried without rebuilding or reloading */
-static uint report_address;
-module_param(report_address, uint, 0644);
-MODULE_PARM_DESC(report_address,
-		 "Where to read touch reports (0: the device tree's, else 0x20011120)");
+#define JD_READ_CHUNK		16
 
 struct jd_touch {
 	struct i2c_client *client;
@@ -117,9 +100,6 @@ static int jd_unlock(struct jd_touch *ts)
 		return ret;
 	if (ret != sizeof(cmd))
 		return -EIO;
-	/* Not needed on the cube's panels; kept as a setting just in case */
-	if (unlock_delay_ms)
-		msleep(unlock_delay_ms);
 	return 0;
 }
 
@@ -161,19 +141,18 @@ static bool jd_point_down(const u8 *report, int i)
 }
 
 /*
- * Reads the touch report read_chunk bytes at a time, stopping once it has
+ * Reads the touch report JD_READ_CHUNK bytes at a time, stopping once it has
  * every finger byte 0 counts (usually after the first piece: it holds the
  * first two). Points not read are left empty (ff).
  */
 static int jd_read_report(struct jd_touch *ts, u8 *report)
 {
-	u16 chunk = clamp_t(uint, read_chunk, 1, JD_REPORT_LEN);
 	u16 done, n;
 	int i, found, ret;
 
 	memset(report, 0xff, JD_REPORT_LEN);
 	for (done = 0; done < JD_REPORT_LEN; done += n) {
-		n = min_t(u16, chunk, JD_REPORT_LEN - done);
+		n = min_t(u16, JD_READ_CHUNK, JD_REPORT_LEN - done);
 		ret = jd_read(ts, ts->report_address + done, report + done, n);
 		if (ret)
 			return ret;
@@ -278,11 +257,6 @@ static void jd_poll(struct input_dev *input)
 			 ts->report_address);
 	}
 
-	if (report_address && report_address != ts->report_address) {
-		ts->report_address = report_address;
-		memset(ts->last, 0, sizeof(ts->last));
-		dev_info(dev, "reading reports at %08x\n", ts->report_address);
-	}
 	ret = jd_read_report(ts, report);
 	if (ret) {
 		/* Usually the panel driver holding the shared reset */
@@ -296,9 +270,6 @@ static void jd_poll(struct input_dev *input)
 	if (!memcmp(report, ts->last, sizeof(report)))
 		return;
 	memcpy(ts->last, report, sizeof(report));
-
-	if (debug)
-		dev_info(dev, "report %*ph\n", (int)sizeof(report), report);
 
 	for (i = 0; i < JD_MAX_POINTS; i++) {
 		const u8 *p = &report[JD_POINTS_OFFSET + i * JD_POINT_SIZE];
