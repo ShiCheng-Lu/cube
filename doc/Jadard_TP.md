@@ -43,3 +43,5 @@
          one finger near bottom-right: 01 00 ff | 02 7d 02 99 01 | ...                 (637, 665)
          one finger in the middle:     01 00 ff | 01 71 01 70 02 | ...                 (369, 368)
          two fingers:                  02 00 ff | 00 46 00 5d 02 | 02 90 02 a4 01 | ... (70, 93), (656, 676)
+    Reads from the kernel driver longer than 16 bytes return byte 0 repeated
+    (i2ctransfer reads all 53 at once fine), so the driver reads in 16-byte pieces.

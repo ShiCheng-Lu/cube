@@ -147,6 +147,11 @@ about the wiring shape the driver:
   reset line. It looks for the chip every 0.5 s, initialises it when it
   answers ("touch controller ready" in dmesg), and starts over if a read fails.
 
+The driver reads the report 16 bytes at a time: on the Pi 5, longer reads
+from the driver come back as their first byte repeated (32 fails), though
+`i2ctransfer` can read it all at once. `read_chunk` in
+/sys/module/touch_jadard_jd9365tx/parameters/ changes the size.
+
 The driver polls only while something has the input device open (an app, or
 evtest). Check it with:
 

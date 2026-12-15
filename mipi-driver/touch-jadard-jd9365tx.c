@@ -17,9 +17,10 @@
  *   write: F2 <addr32 big-endian> <value>
  *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
  * The read must be one combined transfer; with a STOP in between the chip
- * returns zeros. Each access waits unlock_delay_ms after the unlock.
+ * returns zeros. Each access waits unlock_delay_ms after the unlock. Reads
+ * are at most read_chunk (16) bytes: longer ones come back garbled.
  *
- * Touch report: 60 bytes at 0x20011120 on the cube's panels (0x20021120 on
+ * Touch report: 53 bytes read at 0x20011120 on the cube's panels (0x20021120 on
  * the JD9366TC, the same family; jadard,report-address overrides it).
  * Checked on the panels:
  *   byte 0         number of fingers down
@@ -70,13 +71,14 @@ static uint unlock_delay_ms = 2;
 module_param(unlock_delay_ms, uint, 0644);
 MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
 
-static uint read_chunk = JD_REPORT_LEN;
+/*
+ * Reads longer than this come back as their first byte repeated (found on the
+ * Pi 5: 16 bytes work, 32 don't; i2ctransfer can read 53 at once). Likely the
+ * pause while the I2C controller's FIFO is refilled mid-read.
+ */
+static uint read_chunk = 16;
 module_param(read_chunk, uint, 0644);
 MODULE_PARM_DESC(read_chunk, "Read the touch report this many bytes at a time");
-
-static bool skip_reset;
-module_param(skip_reset, bool, 0444);
-MODULE_PARM_DESC(skip_reset, "Don't soft-reset the chip when it first answers (set at load)");
 
 /* Lets the report address be tried without rebuilding or reloading */
 static uint report_address;
@@ -139,9 +141,6 @@ static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
 	ts->cmd[5] = len - 1;
 	memset(ts->rx, 0xee, len);	/* so bytes the chip never sent stand out */
 	ret = i2c_transfer(ts->client->adapter, msgs, ARRAY_SIZE(msgs));
-	if (debug)
-		dev_info(&ts->client->dev, "read %*ph -> %d, %u bytes\n",
-			 6, ts->cmd, ret, len);
 	if (ret < 0)
 		return ret;
 	if (ret != ARRAY_SIZE(msgs))
@@ -205,11 +204,6 @@ static int jd_start(struct jd_touch *ts)
 	if (i == ARRAY_SIZE(jd_chip_ids) && !ts->warned_id) {
 		dev_warn(dev, "unknown chip id %04x, trying anyway\n", chip);
 		ts->warned_id = true;
-	}
-
-	if (skip_reset) {
-		memset(ts->last, 0, sizeof(ts->last));
-		return 0;
 	}
 
 	/* Soft reset and POR init go together (doc/Jadard_TP.md) */
