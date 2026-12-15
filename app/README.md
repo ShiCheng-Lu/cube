@@ -104,16 +104,43 @@ cd outputs/release && ./cube
   - MODEL lists every `.fbx` file in `res/` (five at a time, MORE for the
     next five); tap one to show it.
   - ANIMATION lists the model's animations by name; tap one to play it.
+  - WI-FI (showing the network joined now) lists the networks around,
+    strongest first, three at a time. Tap one to join it: a secured one asks
+    for its password on an on-screen keyboard (?123 for digits and
+    punctuation, SHIFT for one capital). OTHER NETWORK is for one that
+    doesn't announce its name. The network is saved, and the Pi rejoins it
+    by itself after a reboot. This goes through NetworkManager (`nmcli`),
+    which Raspberry Pi OS Bookworm uses, and needs two things set up once:
+    - The Wi-Fi country, or the radio stays off: `sudo raspi-config nonint
+      do_wifi_country US` (your country's code).
+    - Permission to change networks, which polkit (like SHUT DOWN below)
+      refuses an app running over SSH or as a service:
+      ```
+      sudo tee /etc/polkit-1/rules.d/50-cube-wifi.rules <<EOF
+      polkit.addRule(function(action, subject) {
+          if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+              subject.user == "$USER") return polkit.Result.YES;
+      });
+      EOF
+      ```
+    Without it the networks are still listed, but joining fails with "Not
+    allowed: needs the polkit rule". `nmcli device wifi list` and
+    `journalctl -u cube` help when something doesn't work.
   - SHUT DOWN (tap it twice) quits and powers the Pi off with `systemctl
     poweroff`. That works for the user logged in on the Pi's own console.
-    Over SSH, polkit refuses it unless a rule allows it, e.g. in
-    `/etc/polkit-1/rules.d/50-cube-poweroff.rules`:
+    Over SSH or as a service, polkit refuses it unless a rule allows it.
+    Once, as the user the app runs as (takes effect at once):
     ```
+    sudo tee /etc/polkit-1/rules.d/50-cube-poweroff.rules <<EOF
     polkit.addRule(function(action, subject) {
         if (action.id.indexOf("org.freedesktop.login1.power-off") == 0 &&
-            subject.isInGroup("video")) return polkit.Result.YES;
+            subject.user == "$USER") return polkit.Result.YES;
     });
+    EOF
     ```
+    Check with `systemctl poweroff` over SSH: it should power off without
+    asking for a password. (Polkit before 0.106, e.g. Bullseye, ignores
+    `.rules` files and needs a `.pkla` file instead.)
 - Nothing else may be driving the screens: stop the desktop first if one is
   running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
 - Each screen line in the output says whether the GPU writes into the screen's

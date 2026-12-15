@@ -26,6 +26,8 @@ const glm::vec3 kSheetEdge(0.45f, 0.55f, 0.75f);
 const glm::vec3 kItem(0.17f, 0.19f, 0.25f);
 const glm::vec3 kItemPressed(0.30f, 0.35f, 0.47f);
 const glm::vec3 kItemSelected(0.16f, 0.30f, 0.36f);
+const glm::vec3 kField(0.03f, 0.04f, 0.05f);
+const glm::vec3 kLabelText(0.62f, 0.68f, 0.78f);
 const glm::vec3 kConfirm(0.62f, 0.12f, 0.10f);
 const glm::vec3 kText(0.92f, 0.94f, 0.97f);
 
@@ -59,12 +61,18 @@ glm::vec2 PullDownMenu::toPanel(glm::vec2 menu) const {
     return center_ + menu.x * right_ + menu.y * up_;
 }
 
-std::vector<glm::vec4> PullDownMenu::itemRects(size_t count) const {
+std::vector<glm::vec4> PullDownMenu::itemRects(const std::vector<Item>& items) const {
     // Item 0 at the top, the rest below it; they slide with the edge, sitting
-    // from kTopItem down when it's fully open
-    std::vector<glm::vec4> rects(count);
-    float y = edge_ - openEdge_ + kTopItem * (size_.x / 720.0f);
-    for (size_t i = 0; i < count; ++i) {
+    // from kTopItem down when it's fully open. Items placed by hand slide too.
+    std::vector<glm::vec4> rects(items.size());
+    float scale = size_.x / 720.0f;
+    float slide = edge_ - openEdge_;
+    float y = slide + kTopItem * scale;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (items[i].rect) {
+            rects[i] = *items[i].rect * scale + glm::vec4(0.0f, slide, 0.0f, slide);
+            continue;
+        }
         float y1 = y, y0 = y - kRowHeight;
         // The diamond's half-width at height v is top_ - |v|; the narrower end decides
         float halfAvailable = top_ - std::max(std::abs(y0), std::abs(y1)) - kSideMargin;
@@ -75,9 +83,10 @@ std::vector<glm::vec4> PullDownMenu::itemRects(size_t count) const {
     return rects;
 }
 
-std::optional<size_t> PullDownMenu::itemAt(glm::vec2 menu, size_t count) const {
-    std::vector<glm::vec4> rects = itemRects(count);
+std::optional<size_t> PullDownMenu::itemAt(glm::vec2 menu, const std::vector<Item>& items) const {
+    std::vector<glm::vec4> rects = itemRects(items);
     for (size_t i = 0; i < rects.size(); ++i) {
+        if (items[i].style != Item::Style::Button) continue;
         const glm::vec4& r = rects[i];
         if (menu.x >= r.x && menu.x <= r.z && menu.y >= r.y && menu.y <= r.w) return i;
     }
@@ -133,7 +142,7 @@ std::optional<size_t> PullDownMenu::update(const std::vector<Touch>& touches, co
             }
             target_ = open ? openEdge_ : top_;
             if (!open) confirming_.reset();
-        } else if (onMenu_ && pressed_) {
+        } else if (onMenu_ && pressed_ && *pressed_ < items.size()) {   // (the items may have changed)
             const Item& item = items[*pressed_];
             if (item.confirm && confirming_ != pressed_) {
                 confirming_ = pressed_;
@@ -166,7 +175,7 @@ std::optional<size_t> PullDownMenu::update(const std::vector<Touch>& touches, co
             lastFingerTime_ = now;
             velocity_ = 0.0f;
             dragging_ = false;
-            pressed_ = onMenu_ ? itemAt(m, items.size()) : std::nullopt;
+            pressed_ = onMenu_ ? itemAt(m, items) : std::nullopt;
             break;
         }
     }
@@ -194,21 +203,28 @@ void PullDownMenu::draw(const std::vector<Item>& items, std::vector<Renderer::Li
     // A grip in the middle of the edge
     addThickLine(lines, toPanel({-30.0f, edge_ + 10.0f}), toPanel({30.0f, edge_ + 10.0f}), 4.0f, kSheetEdge);
 
-    std::vector<glm::vec4> rects = itemRects(items.size());
+    std::vector<glm::vec4> rects = itemRects(items);
     for (size_t i = 0; i < items.size(); ++i) {
         const glm::vec4& r = rects[i];
+        const Item& item = items[i];
         bool confirming = confirming_ == i;
-        glm::vec3 fill = confirming                     ? kConfirm
-                         : pressed_ == i && !dragging_ ? kItemPressed
-                         : items[i].selected           ? kItemSelected
-                                                       : kItem;
-        addQuad(triangles, {toPanel({r.x, r.y}), toPanel({r.z, r.y}), toPanel({r.z, r.w}), toPanel({r.x, r.w})},
-                fill);
+        if (item.style != Item::Style::Label) {
+            glm::vec3 fill = item.style == Item::Style::Field  ? kField
+                             : confirming                      ? kConfirm
+                             : pressed_ == i && !dragging_     ? kItemPressed
+                             : item.selected                   ? kItemSelected
+                                                               : kItem;
+            addQuad(triangles, {toPanel({r.x, r.y}), toPanel({r.z, r.y}), toPanel({r.z, r.w}), toPanel({r.x, r.w})},
+                    fill);
+        }
 
         // Text is laid out level in menu coordinates, then turned onto the panel
         std::vector<Renderer::LineVertex> text;
-        const std::string& label = confirming ? items[i].confirmLabel : items[i].label;
-        addText(text, label, {(r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f}, kTextHeight, (r.z - r.x) - 24.0f, kText);
+        const std::string& label = confirming ? item.confirmLabel : item.label;
+        float height = (item.textHeight > 0.0f ? item.textHeight : kTextHeight) * (size_.x / 720.0f);
+        float inset = std::min(24.0f, (r.z - r.x) * 0.2f);   // keys are small
+        addText(text, label, {(r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f}, height, (r.z - r.x) - inset,
+                item.style == Item::Style::Label ? kLabelText : kText);
         for (Renderer::LineVertex& v : text) {
             lines.push_back({glm::vec3(toPanel(glm::vec2(v.position)), 0.0f), v.color});
         }

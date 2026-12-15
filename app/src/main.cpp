@@ -4,6 +4,8 @@
 #include "render/vulkan.hpp"
 #include "display/window-display.hpp"
 #include "input/touchscreen.hpp"
+#include "net/wifi.hpp"
+#include "ui/keyboard.hpp"
 #include "ui/pull-down-menu.hpp"
 #ifdef CUBE_KMS
 #include "display/kms-display.hpp"
@@ -249,7 +251,14 @@ void addRing(std::vector<Renderer::LineVertex>& lines, glm::vec2 center, float r
     }
 }
 
-/// `text` in what the stroke font can draw: capitals, digits, '-' and spaces
+/// `text` as it is, but '?' for anything the stroke font can't draw (e.g. UTF-8)
+std::string printable(const std::string& text) {
+    std::string out;
+    for (char c : text) out += hasGlyph(c) ? c : '?';
+    return out;
+}
+
+/// `text` in the menu's style: capitals, digits, '-' and spaces
 std::string drawable(const std::string& text) {
     std::string out;
     for (char c : text) {
@@ -620,7 +629,7 @@ int main(int argc, char** argv) {
             menu.emplace(window ? glm::vec2(kPanelPixels) : glm::vec2(renderer->size(*touchTarget)));
         }
         // Its pages: the main one, then lists of the models and of the animations
-        enum class Page { Main, Models, Animations };
+        enum class Page { Main, Models, Animations, Wifi, WifiName, WifiPassword, WifiJoin };
         Page page = Page::Main;
         size_t pageStart = 0;            // first entry shown on a list page
         constexpr size_t kPerPage = 5;   // entries per list page, with MORE and BACK below them
@@ -648,22 +657,53 @@ int main(int argc, char** argv) {
             if (bar != std::string::npos && bar + 1 < name.size()) name = name.substr(bar + 1);
             return drawable(name);
         };
+        // Wi-Fi: networks found, one picked to join, and the keyboard for its
+        // password (or for the name of one that doesn't announce itself)
+        Wifi wifi;
+        if (!identify) wifi.scan(false);   // to show the network joined now
+        std::string joinSsid;
+        bool joinHidden = false;
+        Keyboard keyboard;
+        auto joinNetwork = [&](const std::string& ssid, const std::string& password) {
+            std::printf("wifi: joining %s\n", ssid.c_str());
+            wifi.connect(ssid, password, joinHidden);
+            page = Page::WifiJoin;
+        };
+        // nmcli's complaint, short enough for one row
+        auto wifiProblem = [&](const std::string& message) -> std::string {
+            if (message.find("Secrets were required") != std::string::npos) return "Wrong password?";
+            if (message.find("No network with SSID") != std::string::npos) return "Network not found";
+            if (message.find("Not authorized") != std::string::npos ||
+                message.find("Insufficient privileges") != std::string::npos) {
+                return "Not allowed: needs the polkit rule";
+            }
+            return printable(message.size() > 40 ? message.substr(0, 37) + "..." : message);
+        };
+
         std::vector<std::function<void()>> actions;   // what each item does
         auto menuItems = [&] {
             std::vector<PullDownMenu::Item> items;
             actions.clear();
             auto add = [&](std::string label, std::function<void()> action, bool selected = false) {
-                items.push_back({std::move(label), false, {}, selected});
+                items.emplace_back(std::move(label), selected);
                 actions.push_back(std::move(action));
             };
-            // A page of `count` entries, with MORE (when there are more) and BACK
-            auto list = [&](size_t count, size_t selected, auto label, auto pick) {
+            auto addLabel = [&](std::string label, float textHeight = 20.0f) {
+                PullDownMenu::Item item(std::move(label));
+                item.style = PullDownMenu::Item::Style::Label;
+                item.textHeight = textHeight;
+                items.push_back(std::move(item));
+                actions.push_back([] {});
+            };
+            // A page of `count` entries, `perPage` at a time, with MORE (when
+            // there are more) and BACK
+            auto list = [&](size_t count, size_t selected, auto label, auto pick, size_t perPage) {
                 if (pageStart >= count) pageStart = 0;
-                size_t end = std::min(pageStart + kPerPage, count);
+                size_t end = std::min(pageStart + perPage, count);
                 for (size_t i = pageStart; i < end; ++i) {
                     add(label(i), [=] { pick(i); }, i == selected);
                 }
-                if (count > kPerPage) {
+                if (count > perPage) {
                     add("MORE", [&, end, count] { pageStart = end < count ? end : 0; });
                 }
                 add("BACK", [&] { page = Page::Main; });
@@ -683,9 +723,17 @@ int main(int argc, char** argv) {
                         pageStart = animation / kPerPage * kPerPage;
                     });
                 }
+                {
+                    std::string active = wifi.activeSsid();
+                    add(active.empty() ? std::string("WI-FI") : "WI-FI " + drawable(active), [&] {
+                        page = Page::Wifi;
+                        pageStart = 0;
+                        wifi.scan(true);
+                    });
+                }
                 add("CLOSE", [&] { menu->close(); });
-                items.push_back(kms ? PullDownMenu::Item{"SHUT DOWN", true, "TAP AGAIN TO SHUT DOWN"}
-                                    : PullDownMenu::Item{"QUIT", true, "TAP AGAIN TO QUIT"});
+                items.push_back(kms ? PullDownMenu::Item::confirmed("SHUT DOWN", "TAP AGAIN TO SHUT DOWN")
+                                    : PullDownMenu::Item::confirmed("QUIT", "TAP AGAIN TO QUIT"));
                 actions.push_back([&] {
                     powerOff = kms;
                     quit = 1;
@@ -697,7 +745,8 @@ int main(int argc, char** argv) {
                      [&](size_t i) {
                          if (i != modelIndex) loadModel(i);
                          page = Page::Main;
-                     });
+                     },
+                     kPerPage);
                 break;
             case Page::Animations:
                 list(animationCount, animation, animationLabel, [&](size_t i) {
@@ -705,7 +754,78 @@ int main(int argc, char** argv) {
                     model.selectAnimation(animation);
                     std::printf("animation %zu: %s\n", animation, model.animationNames()[animation].c_str());
                     page = Page::Main;
+                }, kPerPage);
+                break;
+            case Page::Wifi: {
+                // Networks around, strongest first; the one joined now lit
+                std::vector<Wifi::Network> networks = wifi.networks();
+                if (wifi.busy()) {
+                    addLabel("Looking for networks...");
+                } else if (!wifi.ok()) {
+                    addLabel(wifiProblem(wifi.message()));
+                } else {
+                    add("SCAN AGAIN", [&] { wifi.scan(true); });
+                }
+                size_t active = networks.size();
+                for (size_t i = 0; i < networks.size(); ++i) {
+                    if (networks[i].active) active = i;
+                }
+                // 3 a page: with the line above and MORE, OTHER NETWORK and BACK below, 7 rows
+                list(networks.size(), active,
+                     [&](size_t i) { return printable(networks[i].ssid) + (networks[i].secure ? "" : " (open)"); },
+                     [&, networks](size_t i) {
+                         joinSsid = networks[i].ssid;
+                         joinHidden = false;
+                         if (networks[i].secure) {
+                             keyboard.reset();
+                             page = Page::WifiPassword;
+                         } else {
+                             joinNetwork(joinSsid, "");
+                         }
+                     },
+                     3);
+                items.insert(items.end() - 1, PullDownMenu::Item("OTHER NETWORK"));
+                actions.insert(actions.end() - 1, [&] {
+                    keyboard.reset("", 32);
+                    page = Page::WifiName;
                 });
+                break;
+            }
+            case Page::WifiName:
+                keyboard.addItems(
+                    items, actions, "Name of the network", "CANCEL", [&] { page = Page::Wifi; }, "NEXT",
+                    [&] {
+                        joinSsid = keyboard.text();
+                        joinHidden = true;
+                        keyboard.reset();
+                        page = Page::WifiPassword;
+                    },
+                    1);
+                break;
+            case Page::WifiPassword:
+                // WPA passwords are 8 to 63 characters
+                keyboard.addItems(
+                    items, actions, "Password for " + printable(joinSsid), "CANCEL", [&] { page = Page::Wifi; },
+                    "CONNECT", [&] { joinNetwork(joinSsid, keyboard.text()); }, 8);
+                break;
+            case Page::WifiJoin:
+                if (wifi.busy()) {
+                    addLabel("Joining " + printable(joinSsid) + "...", 22.0f);
+                } else if (wifi.ok()) {
+                    addLabel("Joined " + printable(joinSsid), 22.0f);
+                    add("DONE", [&] {
+                        page = Page::Main;
+                        wifi.scan(false);   // to show it joined
+                    });
+                } else {
+                    addLabel("Couldn't join " + printable(joinSsid), 22.0f);
+                    addLabel(wifiProblem(wifi.message()));
+                    add("TRY AGAIN", [&] { page = Page::WifiPassword; });
+                    add("BACK", [&] {
+                        page = Page::Wifi;
+                        wifi.scan(true);
+                    });
+                }
                 break;
             }
             return items;

@@ -28,10 +28,32 @@
 class PullDownMenu {
 public:
     struct Item {
-        std::string label;          // A-Z, 0-9, '-' and spaces (the stroke font's)
+        enum class Style {
+            Button,   // tapped to pick it
+            Label,    // text only, not tappable
+            Field,    // text in a sunken box (typed text), not tappable
+        };
+
+        std::string label;          // in the stroke font (printable ASCII)
         bool confirm = false;
         std::string confirmLabel;
-        bool selected = false;      // the one in use, shown lit
+        bool selected = false;      // the one in use (or a key held on), shown lit
+        Style style = Style::Button;
+        // Where it goes, (x0, y0, x1, y1) from the panel's centre, x to the
+        // viewer's right and y up, in pixels of a 720 px panel, when the menu
+        // is fully open. None: stacked under the ones before it.
+        std::optional<glm::vec4> rect;
+        float textHeight = 0.0f;    // of capitals; 0 for the usual
+
+        Item() = default;
+        explicit Item(std::string text, bool lit = false) : label(std::move(text)), selected(lit) {}
+        /// one that needs a second tap, showing `ask` in between
+        static Item confirmed(std::string text, std::string ask) {
+            Item item(std::move(text));
+            item.confirm = true;
+            item.confirmLabel = std::move(ask);
+            return item;
+        }
     };
 
     struct Touch {
@@ -82,6 +104,7 @@ private:
     glm::vec2 toMenu(glm::vec2 panel) const;   // -> (along right_, along up_) from the centre
     glm::vec2 toPanel(glm::vec2 menu) const;
     /// item rectangles in menu coordinates (x0, y0, x1, y1), for the edge where it is now
-    std::vector<glm::vec4> itemRects(size_t count) const;
-    std::optional<size_t> itemAt(glm::vec2 menu, size_t count) const;
+    std::vector<glm::vec4> itemRects(const std::vector<Item>& items) const;
+    /// the tappable item at a point in menu coordinates
+    std::optional<size_t> itemAt(glm::vec2 menu, const std::vector<Item>& items) const;
 };
