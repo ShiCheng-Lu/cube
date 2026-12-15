@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Touch input driver for the Jadard JD9365TX (HT05S-30MI-A1 panel)
+ *
+ * The JD9365TX is a TDDI chip: display and touch in one die. Its touch side
+ * answers on I2C at 0x68 (see doc/Jadard_TP.md). On the cube's adapter board:
+ *   - TP_SDA/TP_SCL reach the Pi's DSI connector I2C through a PCA9306;
+ *   - TP_INT is not connected, so this driver polls;
+ *   - TP_RESET is tied to the panel RESET, which the panel driver owns, so
+ *     the touch chip is reset whenever the display is (re)initialised and is
+ *     held in reset while the display is off. This driver never touches the
+ *     reset line: it waits for the chip to answer, then initialises it, and
+ *     starts over whenever a read fails.
+ *
+ * Register access goes through the chip's "backdoor": the unlock write
+ * F2 AA 55 0F F0 68, then
+ *   write: F2 <addr32 big-endian> <value>
+ *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
+ * The read must be one combined transfer; with a STOP in between the chip
+ * returns zeros.
+ *
+ * Touch report (60 bytes at 0x20021120 on the JD9366TC, the same family;
+ * override with jadard,report-address if this chip keeps it elsewhere):
+ *   byte 0         non-zero while anything is touched
+ *   bytes 1..2     unused
+ *   bytes 3 + 5*i  point i (0..9): x_hi x_lo y_hi y_lo unused
+ *                  x_hi or y_hi above 100 (0xff) means no touch in that slot
+ * Load with debug=1 to log every report that changes, to check this layout.
+ */
+
+#include <linux/delay.h>
+#include <linux/i2c.h>
+#include <linux/input.h>
+#include <linux/input/mt.h>
+#include <linux/input/touchscreen.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/unaligned.h>
+
+#define JD_UNLOCK		{ 0xf2, 0xaa, 0x55, 0x0f, 0xf0, 0x68 }
+#define JD_WRITE		0xf2
+#define JD_READ			0xf3
+
+#define JD_REG_CHIP_ID		0x40008076
+#define JD_CHIP_ID		0x9032
+#define JD_REG_SOFT_RESET	0x40008004
+#define JD_SOFT_RESET		0xa5
+#define JD_REG_POR_INIT		0x40008081
+
+#define JD_REPORT_ADDRESS	0x20021120
+#define JD_MAX_POINTS		10
+#define JD_POINT_SIZE		5
+#define JD_POINTS_OFFSET	3
+#define JD_REPORT_LEN		(JD_POINTS_OFFSET + JD_MAX_POINTS * JD_POINT_SIZE)
+#define JD_NO_TOUCH		100
+
+#define JD_POLL_MS		15
+/* How often to look for the chip while it isn't answering */
+#define JD_RETRY_MS		500
+
+static bool debug;
+module_param(debug, bool, 0644);
+MODULE_PARM_DESC(debug, "Log every touch report that changes");
+
+struct jd_touch {
+	struct i2c_client *client;
+	struct input_dev *input;
+	struct touchscreen_properties props;
+	u32 report_address;
+	bool ready;
+	unsigned long retry_at;		/* jiffies */
+	u8 last[JD_REPORT_LEN];
+};
+
+static int jd_unlock(struct jd_touch *ts)
+{
+	static const u8 cmd[] = JD_UNLOCK;
+	int ret;
+
+	ret = i2c_master_send(ts->client, cmd, sizeof(cmd));
+	if (ret < 0)
+		return ret;
+	return ret == sizeof(cmd) ? 0 : -EIO;
+}
+
+static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
+{
+	u8 cmd[6] = { JD_READ };
+	struct i2c_msg msgs[] = {
+		{ .addr = ts->client->addr, .len = sizeof(cmd), .buf = cmd },
+		{ .addr = ts->client->addr, .flags = I2C_M_RD,
+		  .len = len, .buf = buf },
+	};
+	int ret;
+
+	ret = jd_unlock(ts);
+	if (ret)
+		return ret;
+
+	put_unaligned_be32(address, &cmd[1]);
+	cmd[5] = len - 1;
+	ret = i2c_transfer(ts->client->adapter, msgs, ARRAY_SIZE(msgs));
+	if (ret < 0)
+		return ret;
+	return ret == ARRAY_SIZE(msgs) ? 0 : -EIO;
+}
+
+static int jd_write(struct jd_touch *ts, u32 address, u8 value)
+{
+	u8 cmd[6] = { JD_WRITE };
+	int ret;
+
+	ret = jd_unlock(ts);
+	if (ret)
+		return ret;
+
+	put_unaligned_be32(address, &cmd[1]);
+	cmd[5] = value;
+	ret = i2c_master_send(ts->client, cmd, sizeof(cmd));
+	if (ret < 0)
+		return ret;
+	return ret == sizeof(cmd) ? 0 : -EIO;
+}
+
+/* Checks the chip answers, then resets it so it reloads its touch settings */
+static int jd_start(struct jd_touch *ts)
+{
+	struct device *dev = &ts->client->dev;
+	u8 id[2];
+	int ret;
+
+	ret = jd_read(ts, JD_REG_CHIP_ID, id, sizeof(id));
+	if (ret)
+		return ret;
+	if (get_unaligned_le16(id) != JD_CHIP_ID) {
+		dev_warn_ratelimited(dev, "unexpected chip id %04x (want %04x)\n",
+				     get_unaligned_le16(id), JD_CHIP_ID);
+		return -ENODEV;
+	}
+
+	/* Soft reset and POR init go together (doc/Jadard_TP.md) */
+	ret = jd_write(ts, JD_REG_SOFT_RESET, JD_SOFT_RESET);
+	if (ret)
+		return ret;
+	usleep_range(5000, 6000);
+	ret = jd_write(ts, JD_REG_POR_INIT, 0x00);
+	if (ret)
+		return ret;
+	msleep(100);
+
+	memset(ts->last, 0, sizeof(ts->last));
+	return 0;
+}
+
+static void jd_release_all(struct jd_touch *ts)
+{
+	int i;
+
+	for (i = 0; i < JD_MAX_POINTS; i++) {
+		input_mt_slot(ts->input, i);
+		input_mt_report_slot_inactive(ts->input);
+	}
+	input_mt_sync_frame(ts->input);
+	input_sync(ts->input);
+}
+
+static void jd_poll(struct input_dev *input)
+{
+	struct jd_touch *ts = input_get_drvdata(input);
+	struct device *dev = &ts->client->dev;
+	u8 report[JD_REPORT_LEN];
+	int i, ret;
+
+	if (!ts->ready) {
+		if (time_before(jiffies, ts->retry_at))
+			return;
+		ret = jd_start(ts);
+		if (ret) {
+			ts->retry_at = jiffies + msecs_to_jiffies(JD_RETRY_MS);
+			return;
+		}
+		ts->ready = true;
+		dev_info(dev, "touch controller ready\n");
+	}
+
+	ret = jd_read(ts, ts->report_address, report, sizeof(report));
+	if (ret) {
+		/* Usually the panel driver holding the shared reset */
+		dev_info(dev, "touch controller stopped answering (%d)\n", ret);
+		ts->ready = false;
+		ts->retry_at = jiffies + msecs_to_jiffies(JD_RETRY_MS);
+		jd_release_all(ts);
+		return;
+	}
+
+	if (!memcmp(report, ts->last, sizeof(report)))
+		return;
+	memcpy(ts->last, report, sizeof(report));
+
+	if (debug)
+		dev_info(dev, "report %*ph\n", (int)sizeof(report), report);
+
+	for (i = 0; i < JD_MAX_POINTS; i++) {
+		const u8 *p = &report[JD_POINTS_OFFSET + i * JD_POINT_SIZE];
+		bool down = report[0] && p[0] <= JD_NO_TOUCH &&
+			    p[2] <= JD_NO_TOUCH;
+
+		input_mt_slot(input, i);
+		if (!input_mt_report_slot_state(input, MT_TOOL_FINGER, down))
+			continue;
+		touchscreen_report_pos(input, &ts->props,
+				       p[0] << 8 | p[1], p[2] << 8 | p[3],
+				       true);
+	}
+	input_mt_sync_frame(input);
+	input_sync(input);
+}
+
+static int jd_probe(struct i2c_client *client)
+{
+	struct device *dev = &client->dev;
+	struct jd_touch *ts;
+	struct input_dev *input;
+	int ret;
+
+	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
+		return dev_err_probe(dev, -ENXIO,
+				     "I2C adapter can't do combined transfers\n");
+
+	ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
+	if (!ts)
+		return -ENOMEM;
+	ts->client = client;
+	ts->report_address = JD_REPORT_ADDRESS;
+	of_property_read_u32(dev->of_node, "jadard,report-address",
+			     &ts->report_address);
+	/* Look for the chip on the first poll */
+	ts->retry_at = jiffies;
+
+	input = devm_input_allocate_device(dev);
+	if (!input)
+		return -ENOMEM;
+	ts->input = input;
+	input->name = "JD9365TX touchscreen";
+	input->id.bustype = BUS_I2C;
+	input_set_drvdata(input, ts);
+
+	/* Panel-native 720 x 720 unless the DT says otherwise */
+	input_set_abs_params(input, ABS_MT_POSITION_X, 0, 719, 0, 0);
+	input_set_abs_params(input, ABS_MT_POSITION_Y, 0, 719, 0, 0);
+	touchscreen_parse_properties(input, true, &ts->props);
+
+	ret = input_mt_init_slots(input, JD_MAX_POINTS,
+				  INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
+	if (ret)
+		return ret;
+
+	ret = input_setup_polling(input, jd_poll);
+	if (ret)
+		return ret;
+	input_set_poll_interval(input, JD_POLL_MS);
+
+	/*
+	 * The chip may not answer yet: the panel driver holds it in reset
+	 * until the display is brought up. jd_poll() keeps looking for it.
+	 */
+	ret = input_register_device(input);
+	if (ret)
+		return ret;
+
+	i2c_set_clientdata(client, ts);
+	return 0;
+}
+
+static const struct of_device_id jd_of_match[] = {
+	{ .compatible = "jadard,jd9365tx-touch" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, jd_of_match);
+
+static const struct i2c_device_id jd_id[] = {
+	{ "jd9365tx-touch" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(i2c, jd_id);
+
+static struct i2c_driver jd_driver = {
+	.probe = jd_probe,
+	.id_table = jd_id,
+	.driver = {
+		.name = "touch-jadard-jd9365tx",
+		.of_match_table = jd_of_match,
+	},
+};
+module_i2c_driver(jd_driver);
+
+MODULE_AUTHOR("ShiCheng Lu");
+MODULE_DESCRIPTION("Jadard JD9365TX touch input driver (polled)");
+MODULE_LICENSE("GPL");
