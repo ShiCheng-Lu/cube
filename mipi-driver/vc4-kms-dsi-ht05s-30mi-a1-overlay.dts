@@ -42,4 +42,23 @@
 			status = "disabled";
 		};
 	};
+
+	/* The touch side of the JD9365TX, on the DISP1 connector's I2C
+	 * (RP1 i2c4, GPIO 40/41). TP_INT isn't wired, so the driver polls;
+	 * TP_RESET is the panel reset above, which the panel driver owns. */
+	fragment@2 {
+		target = <&i2c_csi_dsi1>;
+		__overlay__ {
+			status = "okay";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			touchscreen@68 {
+				compatible = "jadard,jd9365tx-touch";
+				reg = <0x68>;
+				touchscreen-size-x = <720>;
+				touchscreen-size-y = <720>;
+			};
+		};
+	};
 };

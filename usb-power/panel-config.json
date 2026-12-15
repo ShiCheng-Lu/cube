@@ -1,0 +1,18 @@
+{
+    "cuts": {
+        "type": "vcuts",
+        "offset": "5mm",
+        "linewidth": "0.0mm"
+    },
+    "framing": {
+        "type": "frame",
+        "mintotalheight": "79mm",
+        "mintotalwidth": "70mm",
+        "maxtotalheight": "79mm"
+    },
+    "fiducials": {
+        "type": "4fid",
+        "hoffset": "3.85mm",
+        "voffset": "3.85mm"
+    }
+}
