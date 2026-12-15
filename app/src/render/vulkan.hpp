@@ -2,9 +2,11 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 
 struct GLFWwindow;
@@ -49,12 +51,31 @@ public:
         bool lines = false;           // draw the overlay lines on top of everything
         uint32_t target = 0;          // which screen (index into the targets); 0 for the window
         bool mesh = true;             // draw the scene: the model and the scene lines (off: only the overlay)
+        // Planes in world space (normal, offset): only what's on their positive
+        // side is drawn. All zero: no limit.
+        std::array<glm::vec4, 4> clip{};
     };
 
     /// overlay line endpoints in world space, two per line
     struct LineVertex {
         glm::vec3 position;
         glm::vec3 color;
+    };
+
+    /// 2D shapes drawn on top of one screen's views (x right, y down, z
+    /// ignored): a menu, touch markers. Not turned with the screen's picture.
+    struct Overlay {
+        uint32_t target = 0;                     // which screen; 0 for the window
+        glm::ivec4 rect{0};                      // where (x, y, width, height); empty: the whole screen
+        glm::vec2 space{0.0f};                   // the coordinates spanning `rect`; zero: its pixels
+        // Or, instead of `space`: from the overlay's coordinates to clip space
+        // over `rect`, to lay the overlay onto a surface in a 3D view
+        std::optional<glm::mat4> toClip;
+        // Planes in the overlay's coordinates (normal, offset): only what's on
+        // their positive side is drawn. All zero: no limit beyond `rect`.
+        std::array<glm::vec4, 4> clip{};
+        std::span<const LineVertex> triangles;   // three per filled triangle
+        std::span<const LineVertex> lines;       // two per line
     };
 
     /// `sceneLines` are part of the scene, hidden behind the model like any
@@ -73,9 +94,11 @@ public:
     /// size in pixels of the window's swapchain, or of screen `target`
     glm::uvec2 size(uint32_t target = 0) const;
 
-    /// draw one frame; `bones` is the palette from AnimatedModel::evaluate.
-    /// With screens, returns once every screen has the frame queued for vblank.
-    void drawFrame(std::span<const View> views, std::span<const glm::mat4> bones);
+    /// draw one frame; `bones` is the palette from AnimatedModel::evaluate,
+    /// `overlays` go on top. With screens, returns once every screen has the
+    /// frame queued for vblank.
+    void drawFrame(std::span<const View> views, std::span<const glm::mat4> bones,
+                   std::span<const Overlay> overlays = {});
 
 private:
     struct Impl;
