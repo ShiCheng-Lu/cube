@@ -70,6 +70,10 @@ static uint unlock_delay_ms = 2;
 module_param(unlock_delay_ms, uint, 0644);
 MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
 
+static uint read_chunk = JD_REPORT_LEN;
+module_param(read_chunk, uint, 0644);
+MODULE_PARM_DESC(read_chunk, "Read the touch report this many bytes at a time");
+
 static bool skip_reset;
 module_param(skip_reset, bool, 0444);
 MODULE_PARM_DESC(skip_reset, "Don't soft-reset the chip when it first answers (set at load)");
@@ -143,6 +147,22 @@ static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
 	if (ret != ARRAY_SIZE(msgs))
 		return -EIO;
 	memcpy(buf, ts->rx, len);
+	return 0;
+}
+
+/* A long read as several short ones (read_chunk bytes each), at rising addresses */
+static int jd_read_chunked(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
+{
+	u16 chunk = clamp_t(uint, read_chunk, 1, JD_REPORT_LEN);
+	u16 done, n;
+	int ret;
+
+	for (done = 0; done < len; done += n) {
+		n = min_t(u16, chunk, len - done);
+		ret = jd_read(ts, address + done, buf + done, n);
+		if (ret)
+			return ret;
+	}
 	return 0;
 }
 
@@ -243,7 +263,7 @@ static void jd_poll(struct input_dev *input)
 		memset(ts->last, 0, sizeof(ts->last));
 		dev_info(dev, "reading reports at %08x\n", ts->report_address);
 	}
-	ret = jd_read(ts, ts->report_address, report, sizeof(report));
+	ret = jd_read_chunked(ts, ts->report_address, report, sizeof(report));
 	if (ret) {
 		/* Usually the panel driver holding the shared reset */
 		dev_info(dev, "touch controller stopped answering (%d)\n", ret);
