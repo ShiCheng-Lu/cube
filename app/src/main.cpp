@@ -10,6 +10,17 @@
 #ifdef CUBE_KMS
 #include "display/kms-display.hpp"
 #endif
+#ifdef CUBE_CAMERA
+#include "camera/camera.hpp"
+#endif
+#ifdef CUBE_FACE_DETECTION
+#include "tracking/eye-geometry.hpp"
+#include "tracking/face-detector.hpp"
+#include "tracking/face-follower.hpp"
+#endif
+#if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
+#include "tracking/eye-tracker.hpp"
+#endif
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -43,8 +54,8 @@ struct Scene {
     glm::mat4 assembled;        // of the whole cube, for the overview
 };
 
-// Until the camera tracks a real eye, it looks at the corner the three
-// displays share from this far away (in cube units, 97 mm), halfway between
+// Where the eye is when the camera isn't following one: looking at the corner
+// the three displays share from this far away (in cube units, 97 mm), halfway between
 // the side panels (azimuth 0 is straight out from the +x panel, 90 from the -z
 // one) and this far above the horizontal. The cube's diagonal, where all
 // three panels look the same size, is 35.3 degrees up. Right-dragging the
@@ -59,13 +70,21 @@ glm::vec3 eyeAt(float azimuth, float elevation) {
                                     -std::cos(elevation) * std::sin(azimuth));
 }
 
+/// A tracked eye kept in front of all three panels (+x, +y and -z of the
+/// shared corner), so none is seen from behind
+[[maybe_unused]] glm::vec3 inFrontOfPanels(glm::vec3 eye) {
+    constexpr float kMargin = 0.2f;
+    return {glm::max(eye.x, kMargin), glm::max(eye.y, kMargin), glm::min(eye.z, -kMargin)};
+}
+
 Scene sceneFrom(glm::vec3 eye) {
     // What the eye sees of the whole cube: a plain perspective aimed at
     // its center, wide enough to fit the cube's bounding sphere
     glm::vec3 cubeCenter(-0.5f, -0.5f, 0.5f);
     float fov = 2.2f * std::asin(glm::min(0.866f / glm::length(eye - cubeCenter), 0.9f));
-    return {projections(eye, 20.0f),
-            glm::perspective(fov, 1.0f, 0.05f, 20.0f) * glm::lookAt(eye, cubeCenter, glm::vec3(0.0f, 1.0f, 0.0f))};
+    float far = glm::length(eye) + 3.0f;   // past the cube's far corner
+    return {projections(eye, far),
+            glm::perspective(fov, 1.0f, 0.05f, far) * glm::lookAt(eye, cubeCenter, glm::vec3(0.0f, 1.0f, 0.0f))};
 }
 
 /// what one screen shows: a face of the cube, or the overview. Seen from
@@ -272,9 +291,189 @@ std::string drawable(const std::string& text) {
     return out;
 }
 
+#if defined(CUBE_KMS) && defined(CUBE_CAMERA)
+/// --camera-preview: how a camera frame lands on a screen turned `degrees`
+/// counter-clockwise. The middle of the camera's picture fills the screen,
+/// cropped to the screen's shape. Points are in pixels, y down, on both.
+struct PreviewTransform {
+    glm::vec2 screen;
+    glm::vec2 camera;
+    int degrees;
+    float scale;   // camera pixels per screen pixel
+
+    PreviewTransform(glm::uvec2 screenSize, int turn, glm::uvec2 cameraSize)
+        : screen(screenSize), camera(cameraSize), degrees(turn) {
+        bool sideways = degrees == 90 || degrees == 270;
+        glm::vec2 content = sideways ? glm::vec2(screen.y, screen.x) : screen;
+        scale = glm::min(camera.x / content.x, camera.y / content.y);
+    }
+
+    glm::vec2 toCamera(glm::vec2 point) const {
+        glm::vec2 p(point.x - screen.x * 0.5f, screen.y * 0.5f - point.y);   // from the middle, y up
+        glm::vec2 s = rotate(p, (360 - degrees) % 360);
+        return camera * 0.5f + glm::vec2(s.x, -s.y) * scale;
+    }
+
+    glm::vec2 toScreen(glm::vec2 point) const {
+        glm::vec2 s = (point - camera * 0.5f) / scale;
+        glm::vec2 p = rotate(glm::vec2(s.x, -s.y), degrees);
+        return {p.x + screen.x * 0.5f, screen.y * 0.5f - p.y};
+    }
+
+    /// counter-clockwise, y up
+    static glm::vec2 rotate(glm::vec2 p, int degrees) {
+        switch (degrees) {
+        case 90: return {-p.y, p.x};
+        case 180: return -p;
+        case 270: return {p.y, -p.x};
+        default: return p;
+        }
+    }
+};
+
+/// for each pixel of a screen, where in a camera frame (byte offset) its color comes from
+std::vector<uint32_t> previewMap(const PreviewTransform& transform, glm::uvec2 screen, glm::uvec2 camera,
+                                 uint32_t stride) {
+    std::vector<uint32_t> offsets(size_t(screen.x) * screen.y);
+    size_t i = 0;
+    for (uint32_t y = 0; y < screen.y; ++y) {
+        for (uint32_t x = 0; x < screen.x; ++x) {
+            glm::vec2 c = transform.toCamera({float(x) + 0.5f, float(y) + 0.5f});
+            uint32_t cx = uint32_t(glm::clamp(c.x, 0.0f, float(camera.x - 1)));
+            uint32_t cy = uint32_t(glm::clamp(c.y, 0.0f, float(camera.y - 1)));
+            offsets[i++] = cy * stride + cx * 4;
+        }
+    }
+    return offsets;
+}
+
+#ifdef CUBE_FACE_DETECTION
+/// marks a face (found in the camera's picture) on a screen's copy of it: the
+/// box green, the person's right eye red, their left eye blue
+void drawFace(uint8_t* target, uint32_t pitch, glm::uvec2 size, const PreviewTransform& transform, const Face& face) {
+    auto dot = [&](glm::vec2 cameraPoint, int radius, uint32_t color) {   // color 0xRRGGBB
+        glm::ivec2 c(glm::floor(transform.toScreen(cameraPoint)));
+        for (int y = glm::max(c.y - radius, 0); y <= glm::min(c.y + radius, int(size.y) - 1); ++y) {
+            auto* row = reinterpret_cast<uint32_t*>(target + size_t(y) * pitch);
+            for (int x = glm::max(c.x - radius, 0); x <= glm::min(c.x + radius, int(size.x) - 1); ++x) row[x] = color;
+        }
+    };
+    const std::array<glm::vec2, 4> corners{face.min, glm::vec2(face.max.x, face.min.y), face.max,
+                                           glm::vec2(face.min.x, face.max.y)};
+    for (size_t e = 0; e < corners.size(); ++e) {
+        glm::vec2 a = corners[e], b = corners[(e + 1) % corners.size()];
+        int steps = int(glm::length(b - a) / transform.scale) + 1;   // one per screen pixel
+        for (int step = 0; step <= steps; ++step) dot(glm::mix(a, b, float(step) / float(steps)), 1, 0x00ff00);
+    }
+    dot(face.keypoints[Face::RightEye], 4, 0xff0000);
+    dot(face.keypoints[Face::LeftEye], 4, 0x0000ff);
+}
+#endif
+
+/// --camera-preview: shows the camera's picture on every screen until Ctrl+C,
+/// each turned by its screen's rotation, with the face found in it marked
+void runCameraPreview(size_t cameraIndex, const std::vector<std::unique_ptr<KmsDisplay>>& screens,
+                      const std::vector<int>& degrees, [[maybe_unused]] const std::filesystem::path& modelDir,
+                      [[maybe_unused]] float cameraFov, [[maybe_unused]] float cameraRoll) {
+#ifdef CUBE_FACE_DETECTION
+    FaceFollower follower(modelDir / "blaze_face_short_range.tflite");
+    EyeLocator locator(CameraMount{cameraFov, cameraRoll});
+#endif
+    // The OV5647's full view at 30+ fps: its 2x2 binned mode
+    Camera camera(cameraIndex, {1296, 972});
+    std::printf("Ctrl+C to quit\n");
+
+    std::vector<PreviewTransform> transforms;
+    std::vector<std::vector<uint32_t>> maps(screens.size());   // per screen, made for the frames' size
+    glm::uvec2 mappedSize(0);
+    uint32_t mappedStride = 0;
+
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point reported = Clock::now();
+    int frames = 0;
+    uint64_t lastSequence = 0;
+    uint64_t dropped = 0;
+    [[maybe_unused]] int faceFrames = 0;
+    [[maybe_unused]] std::array<int, 3> activity{};   // frames following, searching, waiting
+    [[maybe_unused]] double detectSeconds = 0.0;
+    while (!quit) {
+        if (!camera.waitFrame(std::chrono::seconds(1))) {
+            std::fprintf(stderr, "camera: no frame for 1 s\n");
+            continue;
+        }
+        Camera::Frame frame = camera.frame();
+        if (frame.size != mappedSize || frame.stride != mappedStride) {
+            transforms.clear();
+            for (size_t i = 0; i < screens.size(); ++i) {
+                transforms.emplace_back(screens[i]->size(), degrees[i], frame.size);
+                maps[i] = previewMap(transforms[i], screens[i]->size(), frame.size, frame.stride);
+            }
+            mappedSize = frame.size;
+            mappedStride = frame.stride;
+        }
+        if (frames > 0 && frame.sequence > lastSequence + 1) dropped += frame.sequence - lastSequence - 1;
+        lastSequence = frame.sequence;
+
+#ifdef CUBE_FACE_DETECTION
+        // One face, like MediaPipe's num_faces = 1, followed from frame to frame
+        Clock::time_point detectStart = Clock::now();
+        std::optional<Face> face = follower.find(frame.pixels, frame.size, frame.stride);
+        detectSeconds += std::chrono::duration<double>(Clock::now() - detectStart).count();
+        if (face) ++faceFrames;
+        ++activity[size_t(follower.activity())];
+#endif
+
+        for (size_t i = 0; i < screens.size(); ++i) {
+            KmsDisplay& screen = *screens[i];
+            uint32_t index = screen.acquire();
+            auto* target = static_cast<uint8_t*>(screen.mapBuffer(index));
+            glm::uvec2 size = screen.size();
+            const uint32_t* source = maps[i].data();
+            for (uint32_t y = 0; y < size.y; ++y) {
+                auto* row = reinterpret_cast<uint32_t*>(target + size_t(y) * screen.pitch());
+                for (uint32_t x = 0; x < size.x; ++x) {
+                    row[x] = *reinterpret_cast<const uint32_t*>(frame.pixels + *source++);
+                }
+            }
+#ifdef CUBE_FACE_DETECTION
+            if (face) drawFace(target, screen.pitch(), size, transforms[i], *face);
+#endif
+            screen.present(index);
+        }
+
+        ++frames;
+        double elapsed = std::chrono::duration<double>(Clock::now() - reported).count();
+        if (elapsed >= 5.0) {
+            std::printf("camera: %.1f fps shown, %llu frames skipped\n", frames / elapsed,
+                        static_cast<unsigned long long>(dropped));
+#ifdef CUBE_FACE_DETECTION
+            std::printf("face: in %d of %d frames, %.1f ms finding per frame (frames following %d, searching %d, "
+                        "idle as nothing changed %d)",
+                        faceFrames, frames, 1000.0 * detectSeconds / frames, activity[0], activity[1], activity[2]);
+            activity = {};
+            std::printf("\n");
+            if (face) {
+                // In mm from the shared corner, along the cube's axes: +x out of the
+                // LEFT panel, +y out of the TOP one, -z out of the RIGHT one
+                glm::vec3 eye = locator.locate(*face, glm::vec2(frame.size), frame.sensor, frame.crop) * 97.0f;
+                std::printf("eye: (%.0f, %.0f, %.0f) mm from the corner, %.0f mm away (score %.2f)\n", eye.x, eye.y,
+                            eye.z, glm::length(eye), face->score);
+            }
+            faceFrames = 0;
+            detectSeconds = 0.0;
+#endif
+            reported = Clock::now();
+            frames = 0;
+            dropped = 0;
+        }
+    }
+}
+#endif
+
 void usage(const char* program) {
     std::fprintf(stderr,
                  "usage: %s [options] [model.fbx] [animation index]\n"
+                 "       %s --camera-preview [--camera <index>] [screen options]\n"
                  "  The menu offers every .fbx file in res/ (next to the program, or app/res);\n"
                  "  without a model the first of them is shown\n"
                  "  --window        draw in a desktop window (the default with a desktop)\n"
@@ -286,8 +485,20 @@ void usage(const char* program) {
                  "                  other square screens get the faces left over\n"
                  "  --rotate <screen>=<degrees>\n"
                  "                  turn that screen's picture 90, 180 or 270 degrees counter-clockwise,\n"
-                 "                  for a panel mounted that way (repeat for more screens)\n",
-                 program);
+                 "                  for a panel mounted that way (repeat for more screens)\n"
+                 "  --camera-preview\n"
+                 "                  show the camera's picture on every screen instead of the model,\n"
+                 "                  to check the camera works (needs --kms); with face detection built\n"
+                 "                  in, the face found is marked: box green, right eye red, left eye blue\n"
+                 "  --camera <index>\n"
+                 "                  which camera, in the order listed at start-up (default 0)\n"
+                 "  --no-track      keep the eye still instead of following the viewer's with the camera\n"
+                 "  --camera-fov <degrees>\n"
+                 "                  the lens's field of view across the sensor's diagonal (default 160)\n"
+                 "  --camera-roll <degrees>\n"
+                 "                  the camera turned counter-clockwise (as it looks) from upright, top of\n"
+                 "                  its picture toward the TOP panel (default 0)\n",
+                 program, program);
 }
 
 } // namespace
@@ -298,6 +509,11 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::optional<bool> kmsFlag;
     bool identify = false;
+    bool cameraPreview = false;
+    size_t cameraIndex = 0;
+    bool track = true;
+    float cameraFov = 160.0f;
+    float cameraRoll = 0.0f;
     std::array<std::string, 3> wanted;   // screen name per face, indexed by Show
     std::vector<std::pair<std::string, int>> rotateOptions;   // screen name, degrees
     std::vector<const char*> args;
@@ -332,6 +548,23 @@ int main(int argc, char** argv) {
             kmsFlag = false;
         } else if (std::strcmp(argv[i], "--identify") == 0) {
             identify = true;
+        } else if (std::strcmp(argv[i], "--camera-preview") == 0) {
+            cameraPreview = true;
+        } else if (std::strcmp(argv[i], "--camera") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "--camera needs an index\n");
+                return 1;
+            }
+            cameraIndex = std::strtoul(argv[++i], nullptr, 10);
+        } else if (std::strcmp(argv[i], "--no-track") == 0) {
+            track = false;
+        } else if (std::strcmp(argv[i], "--camera-fov") == 0 || std::strcmp(argv[i], "--camera-roll") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "%s needs degrees\n", argv[i]);
+                return 1;
+            }
+            (std::strcmp(argv[i], "--camera-fov") == 0 ? cameraFov : cameraRoll) = std::strtof(argv[i + 1], nullptr);
+            ++i;
         } else if (argv[i][0] == '-' && argv[i][1] == '-') {
             usage(argv[0]);
             return 1;
@@ -367,7 +600,7 @@ int main(int argc, char** argv) {
         } else {
             modelIndex = size_t(found - modelFiles.begin());
         }
-    } else if (modelFiles.empty()) {
+    } else if (modelFiles.empty() && !cameraPreview) {
         std::fprintf(stderr, "no model given, and no .fbx files in res/\n");
         usage(argv[0]);
         return 1;
@@ -385,25 +618,27 @@ int main(int argc, char** argv) {
     }
 #endif
 
+    if (cameraPreview) {
+#if !defined(CUBE_KMS) || !defined(CUBE_CAMERA)
+        (void)cameraIndex;
+        (void)cameraFov;
+        (void)cameraRoll;
+        std::fprintf(stderr, "error: --camera-preview needs KMS and camera support "
+                             "(install libdrm-dev and libcamera-dev and rebuild)\n");
+        return 1;
+#else
+        if (!kms) {
+            std::fprintf(stderr, "error: --camera-preview draws only straight onto the screens (--kms)\n");
+            return 1;
+        }
+#endif
+    }
+
     std::signal(SIGINT, [](int) { quit = 1; });
     std::signal(SIGTERM, [](int) { quit = 1; });
 
     bool powerOff = false;   // the menu's SHUT DOWN, done once the screens are let go
     try {
-        std::string modelPath = modelFiles[modelIndex].string();
-        AnimatedModel model = AnimatedModel::load(modelPath);
-
-        std::vector<std::string> animations = model.animationNames();
-        size_t animation = args.size() > 1 ? std::strtoul(args[1], nullptr, 10) : 0;
-        model.selectAnimation(animation);
-
-        std::printf("%s: %zu vertices, %zu triangles, %zu bones\n", modelPath.c_str(),
-                    model.vertices().size(), model.indices().size() / 3, model.boneCount());
-        for (size_t i = 0; i < animations.size(); ++i) {
-            std::printf("  %c animation %zu: %s\n", i == animation ? '*' : ' ', i, animations[i].c_str());
-        }
-        if (animations.empty()) std::printf("  no animations, showing the bind pose\n");
-
         std::filesystem::path shaderDir = std::filesystem::path(argv[0]).parent_path() / "shaders";
 
         // Outline each display: +x red, +y green, -z blue
@@ -510,6 +745,7 @@ int main(int argc, char** argv) {
         allRotations.insert(allRotations.end(), rotateOptions.begin(), rotateOptions.end());
 
         std::vector<glm::mat4> rotations(shows.size(), glm::mat4(1.0f));   // per screen
+        std::vector<int> turns(shows.size(), 0);                           // the same, in degrees
         for (size_t r = 0; r < allRotations.size(); ++r) {
             const auto& [name, degrees] = allRotations[r];
             auto found = std::find(names.begin(), names.end(), name);
@@ -520,8 +756,31 @@ int main(int argc, char** argv) {
                 continue;
             }
             rotations[size_t(found - names.begin())] = clipRotation(degrees);
+            turns[size_t(found - names.begin())] = degrees;
             std::printf("%s: turned %d degrees\n", name.c_str(), degrees);
         }
+
+#if defined(CUBE_KMS) && defined(CUBE_CAMERA)
+        if (cameraPreview) {
+            runCameraPreview(cameraIndex, screens, turns, std::filesystem::path(argv[0]).parent_path() / "models",
+                             cameraFov, cameraRoll);
+            return 0;
+        }
+#endif
+
+        std::string modelPath = modelFiles[modelIndex].string();
+        AnimatedModel model = AnimatedModel::load(modelPath);
+
+        std::vector<std::string> animations = model.animationNames();
+        size_t animation = args.size() > 1 ? std::strtoul(args[1], nullptr, 10) : 0;
+        model.selectAnimation(animation);
+
+        std::printf("%s: %zu vertices, %zu triangles, %zu bones\n", modelPath.c_str(),
+                    model.vertices().size(), model.indices().size() / 3, model.boneCount());
+        for (size_t i = 0; i < animations.size(); ++i) {
+            std::printf("  %c animation %zu: %s\n", i == animation ? '*' : ' ', i, animations[i].c_str());
+        }
+        if (animations.empty()) std::printf("  no animations, showing the bind pose\n");
 
         // --identify draws labels instead of the scene: one per face screen,
         // four (one per tile) on an overview
@@ -591,9 +850,9 @@ int main(int argc, char** argv) {
             }
         }
 #else
-        // (void)track;
-        // (void)cameraFov;
-        // (void)cameraRoll;
+        (void)track;
+        (void)cameraFov;
+        (void)cameraRoll;
 #endif
 
         // The renderer keeps the model on the GPU, so changing the model makes a new one
@@ -628,6 +887,10 @@ int main(int argc, char** argv) {
         if (!identify && (window || (touchscreen && touchTarget))) {
             menu.emplace(window ? glm::vec2(kPanelPixels) : glm::vec2(renderer->size(*touchTarget)));
         }
+        bool followViewer = true;                  // the menu's EYE TRACKING: off holds the eye still
+        [[maybe_unused]] bool following = false;   // the camera sees the viewer
+        std::optional<glm::vec3> heldEye;          // the last eye the camera saw
+
         // Its pages: the main one, then lists of the models and of the animations
         enum class Page { Main, Models, Animations, Wifi, WifiName, WifiPassword, WifiJoin };
         Page page = Page::Main;
@@ -731,6 +994,15 @@ int main(int argc, char** argv) {
                         wifi.scan(true);
                     });
                 }
+#if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
+                if (tracker) {
+                    add(followViewer ? "EYE TRACKING ON" : "EYE TRACKING OFF", [&] {
+                        followViewer = !followViewer;
+                        following = false;
+                        std::printf("eye tracking %s\n", followViewer ? "on" : "off");
+                    });
+                }
+#endif
                 add("CLOSE", [&] { menu->close(); });
                 items.push_back(kms ? PullDownMenu::Item::confirmed("SHUT DOWN", "TAP AGAIN TO SHUT DOWN")
                                     : PullDownMenu::Item::confirmed("QUIT", "TAP AGAIN TO QUIT"));
@@ -890,7 +1162,17 @@ int main(int argc, char** argv) {
                             glm::vec3(0.0f, 1.0f, 0.0f)) *
                 fitted;
 
-            glm::vec3 eye = eyeAt(eyeAzimuth, eyeElevation);
+            // The viewer's eye while the camera sees one, then where it was last
+            // seen; the still one until then, or with tracking turned off
+#if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
+            std::optional<glm::vec3> tracked = tracker && followViewer ? tracker->eye() : std::nullopt;
+            if (tracked) heldEye = inFrontOfPanels(*tracked);
+            if (tracker && followViewer && tracked.has_value() != following) {
+                following = tracked.has_value();
+                std::printf(following ? "following the viewer\n" : "lost the viewer, holding the last eye position\n");
+            }
+#endif
+            glm::vec3 eye = followViewer && heldEye ? *heldEye : eyeAt(eyeAzimuth, eyeElevation);
             Scene scene = sceneFrom(eye);
             std::vector<Renderer::Overlay> overlays;
             // In the window, each panel's tile is turned as its screen is on the cube
