@@ -5,7 +5,7 @@
 #include "display/window-display.hpp"
 #include "input/touchscreen.hpp"
 #ifdef CUBE_KMS
-#include "video_out/kms-display.hpp"
+#include "display/kms-display.hpp"
 #endif
 
 #include <glm/gtc/constants.hpp>
