@@ -20,7 +20,7 @@
  * returns zeros. No wait is needed after the unlock (unlock_delay_ms). Reads
  * are at most read_chunk (16) bytes: longer ones come back garbled.
  *
- * Touch report: 53 bytes read at 0x20011120 on the cube's panels (0x20021120 on
+ * Touch report: 53 bytes at 0x20011120 on the cube's panels (0x20021120 on
  * the JD9366TC, the same family; jadard,report-address overrides it).
  * Checked on the panels:
  *   byte 0         number of fingers down
@@ -29,6 +29,8 @@
  *                  (e.g. 00 33 00 30 = 51, 48 near the top-left corner);
  *                  ff ff ff ff 01 when that slot is empty. w was 01 or 02
  *                  under a finger, maybe its size; unused here
+ * Only the first 48 bytes (9 points) are read: three 16-byte reads. The 10th
+ * point never came through right, though byte 0 counted 10 fingers.
  * Load with debug=1 to log every report that changes.
  */
 
@@ -53,7 +55,7 @@ static const u16 jd_chip_ids[] = { 0x9032, 0x9084 };
 #define JD_REG_POR_INIT		0x40008081
 
 #define JD_REPORT_ADDRESS	0x20011120
-#define JD_MAX_POINTS		10
+#define JD_MAX_POINTS		9	/* of the report's 10 */
 #define JD_POINT_SIZE		5
 #define JD_POINTS_OFFSET	3
 #define JD_REPORT_LEN		(JD_POINTS_OFFSET + JD_MAX_POINTS * JD_POINT_SIZE)

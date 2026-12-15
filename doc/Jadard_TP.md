@@ -45,3 +45,5 @@
          two fingers:                  02 00 ff | 00 46 00 5d 02 | 02 90 02 a4 01 | ... (70, 93), (656, 676)
     Reads from the kernel driver longer than 16 bytes return byte 0 repeated
     (i2ctransfer reads all 53 at once fine), so the driver reads in 16-byte pieces.
+    The driver reads only the first 48 bytes (9 points): with 10 fingers down byte 0
+    says 0a, but the 10th point never read back right.
