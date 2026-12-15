@@ -120,6 +120,27 @@ cd outputs/release && ./cube
   buffers directly, or the CPU copies each frame (slower, used if sharing the
   buffers with the GPU fails).
 
+### Starting at boot
+
+`cube.service` runs the app on the screens at every boot, as your user. The Pi
+has to boot to the console (no desktop holding the screens):
+
+```
+sudo raspi-config nonint do_boot_behaviour B1     # boot to the console, no desktop
+cd outputs/release
+sed -e "s|@USER@|$USER|" -e "s|@DIR@|$PWD|" ../../cube.service | sudo tee /etc/systemd/system/cube.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now cube                   # starts now, and at every boot
+```
+
+- `journalctl -u cube -f` shows its output, `sudo systemctl stop cube` stops it
+  (until the next boot), `sudo systemctl disable --now cube` stops it for good.
+- After rebuilding, `sudo systemctl restart cube` runs the new build. Moving
+  the build means installing the service again (the path is in it).
+- If it crashes, it starts again after 3 s. QUIT/SHUT DOWN from the menu don't
+  restart it.
+- SHUT DOWN needs the polkit rule above: a service isn't a console login.
+
 ## Windows
 
 Needs Visual Studio 2022 with C++ and the Vulkan SDK. GLFW and GLM are

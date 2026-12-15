@@ -284,6 +284,9 @@ void usage(const char* program) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // A line at a time even when the output isn't a terminal (run as a
+    // service, the journal gets each line as it's printed)
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::optional<bool> kmsFlag;
     bool identify = false;
     std::array<std::string, 3> wanted;   // screen name per face, indexed by Show
