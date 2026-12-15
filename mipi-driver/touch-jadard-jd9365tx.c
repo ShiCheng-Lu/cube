@@ -17,7 +17,7 @@
  *   write: F2 <addr32 big-endian> <value>
  *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
  * The read must be one combined transfer; with a STOP in between the chip
- * returns zeros. Each access waits 2 ms after the unlock.
+ * returns zeros. Each access waits unlock_delay_ms after the unlock.
  *
  * Touch report: 60 bytes at 0x20011120 on the cube's panels (0x20021120 on
  * the JD9366TC, the same family; jadard,report-address overrides it).
@@ -66,6 +66,10 @@ static bool debug;
 module_param(debug, bool, 0644);
 MODULE_PARM_DESC(debug, "Log every touch report that changes");
 
+static uint unlock_delay_ms = 2;
+module_param(unlock_delay_ms, uint, 0644);
+MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
+
 /* Lets the report address be tried without rebuilding or reloading */
 static uint report_address;
 module_param(report_address, uint, 0644);
@@ -97,7 +101,8 @@ static int jd_unlock(struct jd_touch *ts)
 	 * The chip needs a moment to switch to backdoor access: a read sent
 	 * straight after the unlock comes back with the wrong bytes.
 	 */
-	usleep_range(2000, 3000);
+	if (unlock_delay_ms)
+		msleep(unlock_delay_ms);
 	return 0;
 }
 
