@@ -296,6 +296,8 @@ static int jd_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 	input_set_poll_interval(input, JD_POLL_MS);
+	/* Slower polling can be set in /sys/class/input/eventN/device/poll */
+	input_set_max_poll_interval(input, 2000);
 
 	/*
 	 * The chip may not answer yet: the panel driver holds it in reset
