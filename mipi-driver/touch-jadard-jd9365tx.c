@@ -17,7 +17,7 @@
  *   write: F2 <addr32 big-endian> <value>
  *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
  * The read must be one combined transfer; with a STOP in between the chip
- * returns zeros.
+ * returns zeros. Each access waits 2 ms after the unlock.
  *
  * Touch report: 60 bytes at 0x20011120 on the cube's panels (0x20021120 on
  * the JD9366TC, the same family; jadard,report-address overrides it).
@@ -91,7 +91,14 @@ static int jd_unlock(struct jd_touch *ts)
 	ret = i2c_master_send(ts->client, cmd, sizeof(cmd));
 	if (ret < 0)
 		return ret;
-	return ret == sizeof(cmd) ? 0 : -EIO;
+	if (ret != sizeof(cmd))
+		return -EIO;
+	/*
+	 * The chip needs a moment to switch to backdoor access: a read sent
+	 * straight after the unlock comes back with the wrong bytes.
+	 */
+	usleep_range(2000, 3000);
+	return 0;
 }
 
 static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
