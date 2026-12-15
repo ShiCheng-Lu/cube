@@ -50,6 +50,9 @@
 		target = <&i2c_csi_dsi1>;
 		__overlay__ {
 			status = "okay";
+			/* 400 kHz (the base DT has 100): a touch report read takes
+			 * ~1 ms instead of ~3. Nothing else is on this bus. */
+			clock-frequency = <400000>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 

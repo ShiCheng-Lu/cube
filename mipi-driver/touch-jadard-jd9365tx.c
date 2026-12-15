@@ -17,7 +17,7 @@
  *   write: F2 <addr32 big-endian> <value>
  *   read:  F3 <addr32 big-endian> <len - 1>, repeated start, read len bytes
  * The read must be one combined transfer; with a STOP in between the chip
- * returns zeros. Each access waits unlock_delay_ms after the unlock. Reads
+ * returns zeros. No wait is needed after the unlock (unlock_delay_ms). Reads
  * are at most read_chunk (16) bytes: longer ones come back garbled.
  *
  * Touch report: 53 bytes read at 0x20011120 on the cube's panels (0x20021120 on
@@ -59,7 +59,12 @@ static const u16 jd_chip_ids[] = { 0x9032, 0x9084 };
 #define JD_REPORT_LEN		(JD_POINTS_OFFSET + JD_MAX_POINTS * JD_POINT_SIZE)
 #define JD_NO_TOUCH		100
 
-#define JD_POLL_MS		15
+/*
+ * The Pi's kernel ticks every 4 ms (HZ=250), so the wait between polls is
+ * 4, 8, ... ms; plus ~1 ms per read at 400 kHz, 4 ms gives ~200 polls a second
+ * (8 would give ~105).
+ */
+#define JD_POLL_MS		4
 /* How often to look for the chip while it isn't answering */
 #define JD_RETRY_MS		500
 
@@ -67,7 +72,7 @@ static bool debug;
 module_param(debug, bool, 0644);
 MODULE_PARM_DESC(debug, "Log every touch report that changes");
 
-static uint unlock_delay_ms = 2;
+static uint unlock_delay_ms;
 module_param(unlock_delay_ms, uint, 0644);
 MODULE_PARM_DESC(unlock_delay_ms, "Wait after the backdoor unlock before each access (ms)");
 
@@ -110,10 +115,7 @@ static int jd_unlock(struct jd_touch *ts)
 		return ret;
 	if (ret != sizeof(cmd))
 		return -EIO;
-	/*
-	 * The chip needs a moment to switch to backdoor access: a read sent
-	 * straight after the unlock comes back with the wrong bytes.
-	 */
+	/* Not needed on the cube's panels; kept as a setting just in case */
 	if (unlock_delay_ms)
 		msleep(unlock_delay_ms);
 	return 0;
@@ -149,18 +151,40 @@ static int jd_read(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
 	return 0;
 }
 
-/* A long read as several short ones (read_chunk bytes each), at rising addresses */
-static int jd_read_chunked(struct jd_touch *ts, u32 address, u8 *buf, u16 len)
+static bool jd_point_down(const u8 *report, int i)
+{
+	const u8 *p = &report[JD_POINTS_OFFSET + i * JD_POINT_SIZE];
+
+	return p[0] <= JD_NO_TOUCH && p[2] <= JD_NO_TOUCH;
+}
+
+/*
+ * Reads the touch report read_chunk bytes at a time, stopping once it has
+ * every finger byte 0 counts (usually after the first piece: it holds the
+ * first two). Points not read are left empty (ff).
+ */
+static int jd_read_report(struct jd_touch *ts, u8 *report)
 {
 	u16 chunk = clamp_t(uint, read_chunk, 1, JD_REPORT_LEN);
 	u16 done, n;
-	int ret;
+	int i, found, ret;
 
-	for (done = 0; done < len; done += n) {
-		n = min_t(u16, chunk, len - done);
-		ret = jd_read(ts, address + done, buf + done, n);
+	memset(report, 0xff, JD_REPORT_LEN);
+	for (done = 0; done < JD_REPORT_LEN; done += n) {
+		n = min_t(u16, chunk, JD_REPORT_LEN - done);
+		ret = jd_read(ts, ts->report_address + done, report + done, n);
 		if (ret)
 			return ret;
+
+		/* Fingers among the points read in full so far */
+		found = 0;
+		for (i = 0; i < JD_MAX_POINTS; i++) {
+			if (JD_POINTS_OFFSET + (i + 1) * JD_POINT_SIZE > done + n)
+				break;
+			found += jd_point_down(report, i);
+		}
+		if (done + n > JD_POINTS_OFFSET && found >= report[0])
+			break;
 	}
 	return 0;
 }
@@ -257,7 +281,7 @@ static void jd_poll(struct input_dev *input)
 		memset(ts->last, 0, sizeof(ts->last));
 		dev_info(dev, "reading reports at %08x\n", ts->report_address);
 	}
-	ret = jd_read_chunked(ts, ts->report_address, report, sizeof(report));
+	ret = jd_read_report(ts, report);
 	if (ret) {
 		/* Usually the panel driver holding the shared reset */
 		dev_info(dev, "touch controller stopped answering (%d)\n", ret);
@@ -276,8 +300,7 @@ static void jd_poll(struct input_dev *input)
 
 	for (i = 0; i < JD_MAX_POINTS; i++) {
 		const u8 *p = &report[JD_POINTS_OFFSET + i * JD_POINT_SIZE];
-		bool down = report[0] && p[0] <= JD_NO_TOUCH &&
-			    p[2] <= JD_NO_TOUCH;
+		bool down = report[0] && jd_point_down(report, i);
 
 		input_mt_slot(input, i);
 		if (!input_mt_report_slot_state(input, MT_TOOL_FINGER, down))
