@@ -65,6 +65,13 @@ FetchContent_MakeAvailable(ufbx)
 add_library(ufbx STATIC ${ufbx_SOURCE_DIR}/ufbx.c)
 target_include_directories(ufbx PUBLIC ${ufbx_SOURCE_DIR})
 
+# stb_truetype: reads the menu's font (res/font.ttf), one header, always downloaded
+set(STB_TRUETYPE_DIR "${CMAKE_BINARY_DIR}/stb")
+file(DOWNLOAD
+    https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_truetype.h
+    "${STB_TRUETYPE_DIR}/stb_truetype.h"
+    EXPECTED_HASH SHA256=428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f)
+
 # libdrm (Linux only, optional): draws straight onto the screens through KMS
 # when there's no desktop, e.g. HDMI and the MIPI panel on a headless Pi
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -80,6 +87,24 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(NOT LIBCAMERA_FOUND)
         message(STATUS "libcamera not found (apt install libcamera-dev): building without the camera")
     endif()
+endif()
+
+# quirc, with the camera: reads Wi-Fi QR codes held up to it
+if(LIBCAMERA_FOUND)
+    FetchContent_Declare(quirc
+        GIT_REPOSITORY https://github.com/dlbeer/quirc.git
+        GIT_TAG        v1.2
+        GIT_SHALLOW    TRUE)
+    FetchContent_GetProperties(quirc)
+    if(NOT quirc_POPULATED)
+        FetchContent_Populate(quirc)   # just its sources: its own Makefile builds tools we don't need
+    endif()
+    add_library(quirc STATIC
+        ${quirc_SOURCE_DIR}/lib/decode.c
+        ${quirc_SOURCE_DIR}/lib/identify.c
+        ${quirc_SOURCE_DIR}/lib/quirc.c
+        ${quirc_SOURCE_DIR}/lib/version_db.c)
+    target_include_directories(quirc SYSTEM PUBLIC ${quirc_SOURCE_DIR}/lib)
 endif()
 
 # Face detection (optional, on by default with the camera): MediaPipe's
@@ -135,13 +160,14 @@ endif()
 add_executable(cube ${SOURCES})
 
 target_include_directories(cube PRIVATE src)
+target_include_directories(cube SYSTEM PRIVATE "${STB_TRUETYPE_DIR}")
 target_link_libraries(cube PRIVATE Vulkan::Vulkan glfw glm::glm ufbx)
 if(DRM_FOUND)
     target_link_libraries(cube PRIVATE PkgConfig::DRM)
     target_compile_definitions(cube PRIVATE CUBE_KMS)
 endif()
 if(LIBCAMERA_FOUND)
-    target_link_libraries(cube PRIVATE PkgConfig::LIBCAMERA)
+    target_link_libraries(cube PRIVATE PkgConfig::LIBCAMERA quirc)
     target_compile_definitions(cube PRIVATE CUBE_CAMERA)
 endif()
 if(CUBE_FACE_DETECTION)

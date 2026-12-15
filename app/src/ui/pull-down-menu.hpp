@@ -2,6 +2,8 @@
 
 #include "render/vulkan.hpp"
 
+class Font;
+
 #include <glm/glm.hpp>
 
 #include <optional>
@@ -67,15 +69,20 @@ public:
     std::optional<size_t> update(const std::vector<Touch>& touches, const std::vector<Item>& items, double now);
 
     /// Appends the menu's shapes, in panel pixels, for a Renderer::Overlay;
-    /// nothing while it's closed
+    /// nothing while it's closed. Its words go in `text` with a font, else
+    /// they're drawn with lines.
     void draw(const std::vector<Item>& items, std::vector<Renderer::LineVertex>& triangles,
-              std::vector<Renderer::LineVertex>& lines) const;
+              std::vector<Renderer::LineVertex>& lines, std::vector<Renderer::TextVertex>& text) const;
+
+    /// the font to write with (it must outlive the menu); null: the stroke font
+    void setFont(const Font* font) { font_ = font; }
 
     bool visible() const;
     /// slides it shut
     void close();
 
 private:
+    const Font* font_ = nullptr;
     glm::vec2 size_;
     glm::vec2 center_;
     glm::vec2 right_;   // the viewer's right and up, in panel pixels

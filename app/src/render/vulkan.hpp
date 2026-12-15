@@ -62,6 +62,13 @@ public:
         glm::vec3 color;
     };
 
+    /// a corner of a glyph's quad: where, where in the font's atlas, its color
+    struct TextVertex {
+        glm::vec3 position;
+        glm::vec2 uv;
+        glm::vec3 color;
+    };
+
     /// 2D shapes drawn on top of one screen's views (x right, y down, z
     /// ignored): a menu, touch markers. Not turned with the screen's picture.
     struct Overlay {
@@ -76,6 +83,7 @@ public:
         std::array<glm::vec4, 4> clip{};
         std::span<const LineVertex> triangles;   // three per filled triangle
         std::span<const LineVertex> lines;       // two per line
+        std::span<const TextVertex> text;        // three per triangle, drawn last; needs setFont
     };
 
     /// `sceneLines` are part of the scene, hidden behind the model like any
@@ -93,6 +101,10 @@ public:
 
     /// size in pixels of the window's swapchain, or of screen `target`
     glm::uvec2 size(uint32_t target = 0) const;
+
+    /// the font atlas Overlay::text is cut from: a signed distance field,
+    /// `width` x `height` bytes, 128 on a glyph's outline and more inside
+    void setFont(uint32_t width, uint32_t height, std::span<const uint8_t> pixels);
 
     /// draw one frame; `bones` is the palette from AnimatedModel::evaluate,
     /// `overlays` go on top. With screens, returns once every screen has the

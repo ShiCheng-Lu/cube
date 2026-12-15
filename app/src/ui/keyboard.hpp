@@ -2,6 +2,7 @@
 
 #include "ui/pull-down-menu.hpp"
 
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -21,6 +22,8 @@ public:
 
     /// starts over with `text` typed, at most `maxLength` characters
     void reset(std::string text = "", size_t maxLength = 63);
+    /// shows what's typed as *, but for the last character for a moment after it's typed
+    void setMasked(bool masked) { masked_ = masked; }
     const std::string& text() const { return text_; }
 
     /// appends the page's items, and what tapping each does, for
@@ -37,4 +40,6 @@ private:
     size_t maxLength_ = 63;
     bool shift_ = false;     // the next letter is a capital
     bool symbols_ = false;   // digits and punctuation instead of letters
+    bool masked_ = false;
+    std::chrono::steady_clock::time_point typedAt_{};   // when the last character was typed
 };

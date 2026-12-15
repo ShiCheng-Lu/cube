@@ -73,6 +73,8 @@ struct Frame {
     vk::raii::DescriptorSet skinDescriptors{nullptr};
     Buffer overlay;     // host-visible, this frame's overlay vertices
     size_t overlayCapacity = 0;   // in vertices
+    Buffer text;        // host-visible, this frame's overlay text vertices
+    size_t textCapacity = 0;      // in vertices
 };
 
 /// the vertex shaders' push constants (mesh.vert, line.vert)
@@ -105,6 +107,7 @@ struct OverlayDraw {
     std::array<glm::vec4, 4> clip;
     uint32_t firstTriangle, triangleVertices;
     uint32_t firstLine, lineVertices;
+    uint32_t firstText, textVertices;   // in the frame's text buffer
 };
 
 uint32_t findMemoryType(const vk::raii::PhysicalDevice& physical, uint32_t typeBits,
@@ -170,6 +173,13 @@ struct Renderer::Impl {
     vk::raii::Pipeline linePipeline{nullptr};        // overlay: on top of everything
     vk::raii::Pipeline sceneLinePipeline{nullptr};   // depth-tested like the model
     vk::raii::Pipeline overlayTrianglePipeline{nullptr};   // 2D overlays: filled, no culling
+    vk::raii::DescriptorSetLayout fontSetLayout{nullptr};
+    vk::raii::PipelineLayout textPipelineLayout{nullptr};
+    vk::raii::Pipeline textPipeline{nullptr};              // 2D overlay text, blended
+    vk::raii::Sampler fontSampler{nullptr};
+    Image font;                                            // the atlas, once setFont has been called
+    vk::raii::DescriptorPool fontPool{nullptr};
+    vk::raii::DescriptorSet fontSet{nullptr};
     vk::raii::DescriptorPool descriptorPool{nullptr};
     vk::raii::CommandPool commandPool{nullptr};
 
@@ -203,7 +213,8 @@ struct Renderer::Impl {
                                               const char* frag,
                                               const vk::PipelineVertexInputStateCreateInfo& vertexInput,
                                               vk::PrimitiveTopology topology, bool depthTest,
-                                              bool cull = true);
+                                              bool cull = true, vk::PipelineLayout layout = nullptr,
+                                              bool blend = false);
     Buffer createBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, const void* data = nullptr,
                         bool hostVisible = true);
     void recordCommands(Frame& frame, uint32_t imageIndex, std::span<const View> views);
@@ -212,6 +223,7 @@ struct Renderer::Impl {
 
     using View = Renderer::View;
     using LineVertex = Renderer::LineVertex;
+    using TextVertex = Renderer::TextVertex;
 };
 
 void Renderer::Impl::createInstance() {
@@ -553,12 +565,33 @@ void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
         shaderDir, "line.vert.spv", "line.frag.spv",
         vk::PipelineVertexInputStateCreateInfo({}, lineBinding, lineAttributes),
         vk::PrimitiveTopology::eTriangleList, false, /*cull=*/false);
+
+    // ---- text (graphics): overlay glyphs cut from the font atlas
+    vk::DescriptorSetLayoutBinding fontBinding(0, vk::DescriptorType::eCombinedImageSampler, 1,
+                                               vk::ShaderStageFlagBits::eFragment);
+    fontSetLayout = vk::raii::DescriptorSetLayout(device, vk::DescriptorSetLayoutCreateInfo({}, fontBinding));
+    textPipelineLayout = vk::raii::PipelineLayout(
+        device, vk::PipelineLayoutCreateInfo({}, *fontSetLayout, meshPush));
+    vk::VertexInputBindingDescription textBinding(0, sizeof(Renderer::TextVertex), vk::VertexInputRate::eVertex);
+    std::array textAttributes{
+        vk::VertexInputAttributeDescription(0, 0, vk::Format::eR32G32B32Sfloat, offsetof(Renderer::TextVertex, position)),
+        vk::VertexInputAttributeDescription(1, 0, vk::Format::eR32G32Sfloat, offsetof(Renderer::TextVertex, uv)),
+        vk::VertexInputAttributeDescription(2, 0, vk::Format::eR32G32B32Sfloat, offsetof(Renderer::TextVertex, color)),
+    };
+    textPipeline = createGraphicsPipeline(
+        shaderDir, "text.vert.spv", "text.frag.spv",
+        vk::PipelineVertexInputStateCreateInfo({}, textBinding, textAttributes),
+        vk::PrimitiveTopology::eTriangleList, false, /*cull=*/false, *textPipelineLayout, /*blend=*/true);
+    fontSampler = vk::raii::Sampler(device, vk::SamplerCreateInfo(
+        {}, vk::Filter::eLinear, vk::Filter::eLinear, vk::SamplerMipmapMode::eNearest,
+        vk::SamplerAddressMode::eClampToEdge, vk::SamplerAddressMode::eClampToEdge,
+        vk::SamplerAddressMode::eClampToEdge));
 }
 
 vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
     const std::filesystem::path& shaderDir, const char* vertName, const char* fragName,
     const vk::PipelineVertexInputStateCreateInfo& vertexInput, vk::PrimitiveTopology topology, bool depthTest,
-    bool cull) {
+    bool cull, vk::PipelineLayout layout, bool blend) {
     std::vector<uint32_t> vertCode = readSpirv(shaderDir / vertName);
     std::vector<uint32_t> fragCode = readSpirv(shaderDir / fragName);
     vk::raii::ShaderModule vert(device, vk::ShaderModuleCreateInfo({}, vertCode));
@@ -578,15 +611,21 @@ vk::raii::Pipeline Renderer::Impl::createGraphicsPipeline(
     vk::PipelineMultisampleStateCreateInfo multisample({}, vk::SampleCountFlagBits::e1);
     vk::PipelineDepthStencilStateCreateInfo depth({}, depthTest, depthTest, vk::CompareOp::eLess);
     vk::PipelineColorBlendAttachmentState blendAttachment;
+    if (blend) {   // straight alpha
+        blendAttachment = vk::PipelineColorBlendAttachmentState(
+            VK_TRUE, vk::BlendFactor::eSrcAlpha, vk::BlendFactor::eOneMinusSrcAlpha, vk::BlendOp::eAdd,
+            vk::BlendFactor::eOne, vk::BlendFactor::eOneMinusSrcAlpha, vk::BlendOp::eAdd);
+    }
     blendAttachment.colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
                                      vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA;
-    vk::PipelineColorBlendStateCreateInfo blend({}, VK_FALSE, vk::LogicOp::eCopy, blendAttachment);
+    vk::PipelineColorBlendStateCreateInfo blendState({}, VK_FALSE, vk::LogicOp::eCopy, blendAttachment);
     std::array dynamicStates{vk::DynamicState::eViewport, vk::DynamicState::eScissor};
     vk::PipelineDynamicStateCreateInfo dynamic({}, dynamicStates);
 
     vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> chain{
         vk::GraphicsPipelineCreateInfo({}, stages, &vertexInput, &inputAssembly, nullptr, &viewport,
-                                       &raster, &multisample, &depth, &blend, &dynamic, *meshPipelineLayout),
+                                       &raster, &multisample, &depth, &blendState, &dynamic,
+                                       layout ? layout : *meshPipelineLayout),
         vk::PipelineRenderingCreateInfo(0, colorFormat, depthFormat)};
     return vk::raii::Pipeline(device, nullptr, chain.get<vk::GraphicsPipelineCreateInfo>());
 }
@@ -709,6 +748,14 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
         if (o.lineVertices > 0) {
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *linePipeline);
             cmd.draw(o.lineVertices, 1, o.firstLine, 0);
+        }
+        if (o.textVertices > 0 && *fontSet) {
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *textPipeline);
+            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *textPipelineLayout, 0, *fontSet, {});
+            cmd.bindVertexBuffers(0, *frames[frameIndex].text.buffer, {0});
+            cmd.pushConstants<Push>(*textPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                    viewPush(pixels, o.clip, pixels));
+            cmd.draw(o.textVertices, 1, o.firstText, 0);
         }
     }
     cmd.endRendering();
@@ -869,6 +916,56 @@ glm::uvec2 Renderer::size(uint32_t target) const {
     return {r.scanouts[target].extent.width, r.scanouts[target].extent.height};
 }
 
+void Renderer::setFont(uint32_t width, uint32_t height, std::span<const uint8_t> pixels) {
+    Impl& r = *impl_;
+    if (width == 0 || height == 0 || pixels.size() < size_t(width) * height) {
+        throw std::runtime_error("font atlas is smaller than its size");
+    }
+    r.device.waitIdle();   // the old atlas may still be in use
+    r.fontSet = nullptr;
+    r.fontPool = nullptr;
+    r.font = r.createImage({width, height}, vk::Format::eR8Unorm,
+                           vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+                           vk::ImageAspectFlagBits::eColor);
+
+    // Through a staging buffer, waited on here: it happens once
+    Buffer staging = r.createBuffer(vk::DeviceSize(width) * height, vk::BufferUsageFlagBits::eTransferSrc,
+                                    pixels.data());
+    vk::raii::CommandBuffers cmds(r.device, vk::CommandBufferAllocateInfo(
+        *r.commandPool, vk::CommandBufferLevel::ePrimary, 1));
+    vk::raii::CommandBuffer& cmd = cmds[0];
+    cmd.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+    vk::ImageSubresourceRange whole(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTransfer, {}, {}, {},
+                        vk::ImageMemoryBarrier({}, vk::AccessFlagBits::eTransferWrite, vk::ImageLayout::eUndefined,
+                                               vk::ImageLayout::eTransferDstOptimal, VK_QUEUE_FAMILY_IGNORED,
+                                               VK_QUEUE_FAMILY_IGNORED, *r.font.image, whole));
+    cmd.copyBufferToImage(*staging.buffer, *r.font.image, vk::ImageLayout::eTransferDstOptimal,
+                          vk::BufferImageCopy(0, 0, 0, {vk::ImageAspectFlagBits::eColor, 0, 0, 1}, {0, 0, 0},
+                                              {width, height, 1}));
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eFragmentShader, {}, {},
+                        {},
+                        vk::ImageMemoryBarrier(vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eShaderRead,
+                                               vk::ImageLayout::eTransferDstOptimal,
+                                               vk::ImageLayout::eShaderReadOnlyOptimal, VK_QUEUE_FAMILY_IGNORED,
+                                               VK_QUEUE_FAMILY_IGNORED, *r.font.image, whole));
+    cmd.end();
+    vk::CommandBuffer handle = *cmd;
+    vk::SubmitInfo submit;
+    submit.setCommandBuffers(handle);
+    r.queue.submit(submit);
+    r.queue.waitIdle();
+
+    vk::DescriptorPoolSize poolSize(vk::DescriptorType::eCombinedImageSampler, 1);
+    r.fontPool = vk::raii::DescriptorPool(r.device, vk::DescriptorPoolCreateInfo(
+        vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, 1, poolSize));
+    vk::raii::DescriptorSets sets(r.device, vk::DescriptorSetAllocateInfo(*r.fontPool, *r.fontSetLayout));
+    r.fontSet = std::move(sets[0]);
+    vk::DescriptorImageInfo image(*r.fontSampler, *r.font.view, vk::ImageLayout::eShaderReadOnlyOptimal);
+    r.device.updateDescriptorSets(
+        vk::WriteDescriptorSet(*r.fontSet, 0, 0, vk::DescriptorType::eCombinedImageSampler, image), {});
+}
+
 void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4> bones,
                          std::span<const Overlay> overlays) {
     Impl& r = *impl_;
@@ -910,11 +1007,22 @@ void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4>
         frame.overlay = r.createBuffer(frame.overlayCapacity * sizeof(LineVertex),
                                        vk::BufferUsageFlagBits::eVertexBuffer);
     }
+    size_t textVertices = 0;
+    for (const Overlay& o : overlays) textVertices += o.text.size();
+    if (textVertices > frame.textCapacity || !*frame.text.buffer) {
+        frame.textCapacity = std::max<size_t>({textVertices, frame.textCapacity * 2, 4096});
+        frame.text = r.createBuffer(frame.textCapacity * sizeof(TextVertex), vk::BufferUsageFlagBits::eVertexBuffer);
+    }
     r.overlayDraws.clear();
     auto* out = static_cast<LineVertex*>(frame.overlay.mapped);
+    auto* textOut = static_cast<TextVertex*>(frame.text.mapped);
     uint32_t used = 0;
+    uint32_t textUsed = 0;
     for (const Overlay& o : overlays) {
-        OverlayDraw d{o.target, o.rect, o.space, o.toClip, o.clip, used, uint32_t(o.triangles.size()), 0, uint32_t(o.lines.size())};
+        OverlayDraw d{o.target, o.rect, o.space, o.toClip, o.clip, used, uint32_t(o.triangles.size()), 0,
+                      uint32_t(o.lines.size()), textUsed, uint32_t(o.text.size())};
+        std::copy(o.text.begin(), o.text.end(), textOut + textUsed);
+        textUsed += d.textVertices;
         std::copy(o.triangles.begin(), o.triangles.end(), out + used);
         used += d.triangleVertices;
         d.firstLine = used;

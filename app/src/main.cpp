@@ -1,9 +1,11 @@
 #include "render/fbx-loader.hpp"
+#include "render/font.hpp"
 #include "render/render.hpp"
 #include "render/stroke-text.hpp"
 #include "render/vulkan.hpp"
 #include "display/window-display.hpp"
 #include "input/touchscreen.hpp"
+#include "net/wifi-qr.hpp"
 #include "net/wifi.hpp"
 #include "ui/keyboard.hpp"
 #include "ui/pull-down-menu.hpp"
@@ -12,6 +14,7 @@
 #endif
 #ifdef CUBE_CAMERA
 #include "camera/camera.hpp"
+#include "camera/qr-scanner.hpp"
 #endif
 #ifdef CUBE_FACE_DETECTION
 #include "tracking/eye-geometry.hpp"
@@ -590,6 +593,36 @@ int main(int argc, char** argv) {
         }
         std::sort(modelFiles.begin(), modelFiles.end());
     }
+    // The menu's font: res/font.ttf (or .otf), else the first .ttf/.otf in res/;
+    // without one it's drawn with the built-in stroke font
+    std::optional<Font> font;
+    {
+        std::filesystem::path exeDir = std::filesystem::absolute(argv[0]).parent_path();
+        for (const std::filesystem::path& resDir : {exeDir / "res", exeDir / ".." / ".." / "res"}) {
+            std::error_code error;
+            std::vector<std::filesystem::path> fonts;
+            for (const auto& entry : std::filesystem::directory_iterator(resDir, error)) {
+                std::string extension = entry.path().extension().string();
+                for (char& c : extension) c = char(std::tolower(static_cast<unsigned char>(c)));
+                if ((extension == ".ttf" || extension == ".otf") && entry.is_regular_file(error)) {
+                    fonts.push_back(entry.path());
+                }
+            }
+            if (fonts.empty()) continue;
+            std::sort(fonts.begin(), fonts.end(), [](const auto& a, const auto& b) {
+                bool aNamed = a.stem() == "font", bNamed = b.stem() == "font";
+                return aNamed != bNamed ? aNamed : a < b;
+            });
+            try {
+                font.emplace(fonts.front());
+                std::printf("font: %s\n", fonts.front().filename().string().c_str());
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "font: %s; using the built-in one\n", e.what());
+            }
+            break;
+        }
+    }
+
     size_t modelIndex = 0;
     if (!args.empty()) {
         std::error_code error;
@@ -836,6 +869,13 @@ int main(int argc, char** argv) {
         MouseSource mouseSource = MouseSource::None;
         glm::vec2 mouseAt(0.0f);   // the mouse's touch, in TOP panel pixels
 
+        // Reading Wi-Fi QR codes for the menu, with the camera. Made before the
+        // eye tracker, which may feed it frames, so it outlives the tracker.
+#ifdef CUBE_CAMERA
+        std::unique_ptr<QrScanner> qrScanner;
+        if (!identify) qrScanner = std::make_unique<QrScanner>(cameraIndex);
+#endif
+
         // Following the viewer's eyes with the camera, on the cube (not in a
         // desktop window: the PC has no camera on the cube)
 #if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
@@ -854,12 +894,20 @@ int main(int argc, char** argv) {
         (void)cameraFov;
         (void)cameraRoll;
 #endif
+#if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
+        // While the tracker has the camera, the QR scanner reads its frames
+        if (tracker && qrScanner) {
+            qrScanner->useOfferedFrames();
+            tracker->setFrameListener([scanner = qrScanner.get()](const Camera::Frame& frame) { scanner->offer(frame); });
+        }
+#endif
 
         // The renderer keeps the model on the GPU, so changing the model makes a new one
         auto makeRenderer = [&] {
             renderer.reset();
             renderer = kms ? std::make_unique<Renderer>(targets, model, walls, lines, shaderDir)
                            : std::make_unique<Renderer>(window->handle(), model, walls, lines, shaderDir);
+            if (font) renderer->setFont(font->atlasWidth(), font->atlasHeight(), font->atlas());
         };
         makeRenderer();
         if (kms) {
@@ -886,13 +934,14 @@ int main(int argc, char** argv) {
         std::optional<PullDownMenu> menu;
         if (!identify && (window || (touchscreen && touchTarget))) {
             menu.emplace(window ? glm::vec2(kPanelPixels) : glm::vec2(renderer->size(*touchTarget)));
+            if (font) menu->setFont(&*font);
         }
         bool followViewer = true;                  // the menu's EYE TRACKING: off holds the eye still
         [[maybe_unused]] bool following = false;   // the camera sees the viewer
         std::optional<glm::vec3> heldEye;          // the last eye the camera saw
 
         // Its pages: the main one, then lists of the models and of the animations
-        enum class Page { Main, Models, Animations, Wifi, WifiName, WifiPassword, WifiJoin };
+        enum class Page { Main, Models, Animations, Wifi, WifiQr, WifiName, WifiPassword, WifiJoin };
         Page page = Page::Main;
         size_t pageStart = 0;            // first entry shown on a list page
         constexpr size_t kPerPage = 5;   // entries per list page, with MORE and BACK below them
@@ -942,6 +991,8 @@ int main(int argc, char** argv) {
             }
             return printable(message.size() > 40 ? message.substr(0, 37) + "..." : message);
         };
+
+        [[maybe_unused]] bool qrNotWifi = false;   // the last QR code read wasn't a Wi-Fi one
 
         std::vector<std::function<void()>> actions;   // what each item does
         auto menuItems = [&] {
@@ -1038,11 +1089,20 @@ int main(int argc, char** argv) {
                 } else {
                     add("SCAN AGAIN", [&] { wifi.scan(true); });
                 }
+                size_t perPage = 3;   // with the line above and MORE, OTHER NETWORK and BACK below, 7 rows
+#ifdef CUBE_CAMERA
+                if (qrScanner) {
+                    add("SCAN QR CODE", [&] {
+                        qrNotWifi = false;
+                        page = Page::WifiQr;
+                    });
+                    perPage = 2;
+                }
+#endif
                 size_t active = networks.size();
                 for (size_t i = 0; i < networks.size(); ++i) {
                     if (networks[i].active) active = i;
                 }
-                // 3 a page: with the line above and MORE, OTHER NETWORK and BACK below, 7 rows
                 list(networks.size(), active,
                      [&](size_t i) { return printable(networks[i].ssid) + (networks[i].secure ? "" : " (open)"); },
                      [&, networks](size_t i) {
@@ -1055,7 +1115,7 @@ int main(int argc, char** argv) {
                              joinNetwork(joinSsid, "");
                          }
                      },
-                     3);
+                     perPage);
                 items.insert(items.end() - 1, PullDownMenu::Item("OTHER NETWORK"));
                 actions.insert(actions.end() - 1, [&] {
                     keyboard.reset("", 32);
@@ -1063,7 +1123,26 @@ int main(int argc, char** argv) {
                 });
                 break;
             }
+            case Page::WifiQr: {
+                // The camera sits at the corner the three panels share
+                addLabel("Hold a Wi-Fi QR code", 22.0f);
+                addLabel("in front of the cube's corner", 22.0f);
+                std::string status = "Looking...";
+#ifdef CUBE_CAMERA
+                if (qrScanner && !qrScanner->problem().empty()) {
+                    status = "Camera: " + printable(qrScanner->problem());
+                } else if (qrScanner && qrScanner->sawCode()) {
+                    status = "Found a code, hold it steady";
+                } else if (qrNotWifi) {
+                    status = "That code isn't a Wi-Fi one";
+                }
+#endif
+                addLabel(status);
+                add("BACK", [&] { page = Page::Wifi; });
+                break;
+            }
             case Page::WifiName:
+                keyboard.setMasked(false);
                 keyboard.addItems(
                     items, actions, "Name of the network", "CANCEL", [&] { page = Page::Wifi; }, "NEXT",
                     [&] {
@@ -1075,7 +1154,8 @@ int main(int argc, char** argv) {
                     1);
                 break;
             case Page::WifiPassword:
-                // WPA passwords are 8 to 63 characters
+                // WPA passwords are 8 to 63 characters; hidden but for the one just typed
+                keyboard.setMasked(true);
                 keyboard.addItems(
                     items, actions, "Password for " + printable(joinSsid), "CANCEL", [&] { page = Page::Wifi; },
                     "CONNECT", [&] { joinNetwork(joinSsid, keyboard.text()); }, 8);
@@ -1103,6 +1183,7 @@ int main(int argc, char** argv) {
             return items;
         };
         std::vector<Renderer::LineVertex> overlayTriangles, overlayLines;
+        std::vector<Renderer::TextVertex> overlayText;
 
         // The big view shows the cube as it looks: only what's on the panels,
         // inside the outline of its body. V in the window shows the scene
@@ -1300,6 +1381,23 @@ int main(int argc, char** argv) {
             touching = std::move(down);
 
             if (menu) {
+#ifdef CUBE_CAMERA
+                // The camera reads QR codes only while their page is showing
+                if (qrScanner) {
+                    qrScanner->setActive(page == Page::WifiQr && menu->visible());
+                    if (std::optional<std::string> text = qrScanner->take()) {
+                        if (std::optional<WifiQr> code = parseWifiQr(*text)) {
+                            std::printf("wifi: QR code for %s\n", code->ssid.c_str());
+                            joinSsid = code->ssid;
+                            joinHidden = code->hidden;
+                            keyboard.reset(code->password);   // for TRY AGAIN
+                            joinNetwork(joinSsid, code->password);
+                        } else {
+                            qrNotWifi = true;
+                        }
+                    }
+                }
+#endif
                 std::vector<PullDownMenu::Item> items = menuItems();
                 if (std::optional<size_t> picked = menu->update(panelTouches, items, seconds)) {
                     actions[*picked]();
@@ -1312,7 +1410,8 @@ int main(int argc, char** argv) {
                 if (!menu->visible()) page = Page::Main;   // it opens on the main page
                 overlayTriangles.clear();
                 overlayLines.clear();
-                menu->draw(items, overlayTriangles, overlayLines);
+                overlayText.clear();
+                menu->draw(items, overlayTriangles, overlayLines, overlayText);
                 for (const PullDownMenu::Touch& touch : panelTouches) {
                     addRing(overlayLines, touch.at, kTouchRing, glm::vec3(1.0f, 0.85f, 0.2f));
                 }
@@ -1320,6 +1419,7 @@ int main(int argc, char** argv) {
                 overlay.target = window ? 0 : *touchTarget;
                 overlay.triangles = overlayTriangles;
                 overlay.lines = overlayLines;
+                overlay.text = overlayText;
                 if (window) {
                     overlay.rect = topTile;
                     overlay.space = glm::vec2(kPanelPixels);

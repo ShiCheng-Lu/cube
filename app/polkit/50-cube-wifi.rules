@@ -1,0 +1,7 @@
+// Lets the cube app (running as @USER@) join Wi-Fi networks through
+// NetworkManager without a password prompt: as a service or over SSH, polkit
+// refuses it otherwise. Installed by install-polkit.sh.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+        subject.user == "@USER@") return polkit.Result.YES;
+});

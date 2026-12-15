@@ -1,5 +1,6 @@
 #include "ui/pull-down-menu.hpp"
 
+#include "render/font.hpp"
 #include "render/stroke-text.hpp"
 
 #include <algorithm>
@@ -189,7 +190,8 @@ std::optional<size_t> PullDownMenu::update(const std::vector<Touch>& touches, co
 }
 
 void PullDownMenu::draw(const std::vector<Item>& items, std::vector<Renderer::LineVertex>& triangles,
-                        std::vector<Renderer::LineVertex>& lines) const {
+                        std::vector<Renderer::LineVertex>& lines,
+                        std::vector<Renderer::TextVertex>& text) const {
     // Nothing at all until it's pulled
     if (edge_ >= top_ - 0.5f) return;
 
@@ -219,14 +221,23 @@ void PullDownMenu::draw(const std::vector<Item>& items, std::vector<Renderer::Li
         }
 
         // Text is laid out level in menu coordinates, then turned onto the panel
-        std::vector<Renderer::LineVertex> text;
         const std::string& label = confirming ? item.confirmLabel : item.label;
         float height = (item.textHeight > 0.0f ? item.textHeight : kTextHeight) * (size_.x / 720.0f);
         float inset = std::min(24.0f, (r.z - r.x) * 0.2f);   // keys are small
-        addText(text, label, {(r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f}, height, (r.z - r.x) - inset,
-                item.style == Item::Style::Label ? kLabelText : kText);
-        for (Renderer::LineVertex& v : text) {
-            lines.push_back({glm::vec3(toPanel(glm::vec2(v.position)), 0.0f), v.color});
+        glm::vec2 center((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+        glm::vec3 color = item.style == Item::Style::Label ? kLabelText : kText;
+        if (font_) {
+            size_t first = text.size();
+            font_->addText(text, label, center, height, (r.z - r.x) - inset, color);
+            for (size_t v = first; v < text.size(); ++v) {
+                text[v].position = glm::vec3(toPanel(glm::vec2(text[v].position)), 0.0f);
+            }
+        } else {
+            std::vector<Renderer::LineVertex> strokes;
+            addText(strokes, label, center, height, (r.z - r.x) - inset, color);
+            for (Renderer::LineVertex& v : strokes) {
+                lines.push_back({glm::vec3(toPanel(glm::vec2(v.position)), 0.0f), v.color});
+            }
         }
     }
 }

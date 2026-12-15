@@ -53,6 +53,13 @@ app/outputs/debug/cube app/res/test.fbx
 It looks for `res/` next to the program, then two folders up (`app/res` when
 run from `outputs/<config>`).
 
+The menu writes with a font from `res/` if there is one: `font.ttf` (or
+`font.otf`), else the first `.ttf`/`.otf` there, e.g.
+[JetBrains Mono](https://www.jetbrains.com/lp/mono/) or
+[Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) (both
+under the SIL Open Font License, which lets it ship with the app). Without
+one it uses its built-in line font. The program prints which font it loaded.
+
 In a desktop window the big view on the left is the cube as it looks: only
 what the three panels show, inside the outline of its body. Press V to see the
 scene underneath instead (the whole model, the walls and the panels'
@@ -109,39 +116,29 @@ cd outputs/release && ./cube
     strongest first, three at a time. Tap one to join it: a secured one asks
     for its password on an on-screen keyboard (?123 for digits and
     punctuation, SHIFT for one capital). OTHER NETWORK is for one that
-    doesn't announce its name. The network is saved, and the Pi rejoins it
+    doesn't announce its name. With the camera built in, SCAN QR CODE joins
+    from a Wi-Fi QR code instead (the kind phones show to share a network,
+    `WIFI:T:WPA;S:<name>;P:<password>;;`): hold it in front of the cube's
+    corner, where the camera is, and it joins as soon as the code is read.
+    The camera reads codes only while that page is open; with eye tracking
+    running it shares the tracker's frames, otherwise it's opened just for
+    that page. Codes are read by quirc, which CMake downloads. The network is saved, and the Pi rejoins it
     by itself after a reboot. This goes through NetworkManager (`nmcli`),
     which Raspberry Pi OS Bookworm uses, and needs two things set up once:
     - The Wi-Fi country, or the radio stays off: `sudo raspi-config nonint
       do_wifi_country US` (your country's code).
     - Permission to change networks, which polkit (like SHUT DOWN below)
-      refuses an app running over SSH or as a service:
-      ```
-      sudo tee /etc/polkit-1/rules.d/50-cube-wifi.rules <<EOF
-      polkit.addRule(function(action, subject) {
-          if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-              subject.user == "$USER") return polkit.Result.YES;
-      });
-      EOF
-      ```
+      refuses an app running over SSH or as a service: `sh install-polkit.sh`
+      (see [Permissions](#permissions)).
     Without it the networks are still listed, but joining fails with "Not
     allowed: needs the polkit rule". `nmcli device wifi list` and
     `journalctl -u cube` help when something doesn't work.
   - SHUT DOWN (tap it twice) quits and powers the Pi off with `systemctl
     poweroff`. That works for the user logged in on the Pi's own console.
     Over SSH or as a service, polkit refuses it unless a rule allows it.
-    Once, as the user the app runs as (takes effect at once):
-    ```
-    sudo tee /etc/polkit-1/rules.d/50-cube-poweroff.rules <<EOF
-    polkit.addRule(function(action, subject) {
-        if (action.id.indexOf("org.freedesktop.login1.power-off") == 0 &&
-            subject.user == "$USER") return polkit.Result.YES;
-    });
-    EOF
-    ```
+    `sh install-polkit.sh` allows it (see [Permissions](#permissions)).
     Check with `systemctl poweroff` over SSH: it should power off without
-    asking for a password. (Polkit before 0.106, e.g. Bullseye, ignores
-    `.rules` files and needs a `.pkla` file instead.)
+    asking for a password.
 - Nothing else may be driving the screens: stop the desktop first if one is
   running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
 - `--camera-preview` shows the camera (e.g. on CSI-0) on every screen instead of
@@ -188,6 +185,23 @@ cd outputs/release && ./cube
   buffers directly, or the CPU copies each frame (slower, used if sharing the
   buffers with the GPU fails).
 
+### Permissions
+
+Joining Wi-Fi networks and SHUT DOWN go through polkit, which refuses them to
+an app running as a service or over SSH. `install-polkit.sh` installs two
+rules into `/etc/polkit-1/rules.d` that allow them for one user, the one the
+app runs as. Run it once from `app/` (it asks for sudo):
+
+```
+sh install-polkit.sh            # for you
+sh install-polkit.sh <user>     # for another user
+```
+
+They take effect at once, with no restart; run it again to change the user.
+The rules are `polkit/50-cube-wifi.rules` (NetworkManager) and
+`polkit/50-cube-poweroff.rules` (power off). Polkit before 0.106 (e.g.
+Bullseye) doesn't read `.rules` files and the script says so.
+
 ### Starting at boot
 
 `cube.service` runs the app on the screens at every boot, as your user. The Pi
@@ -207,7 +221,8 @@ sudo systemctl enable --now cube                   # starts now, and at every bo
   the build means installing the service again (the path is in it).
 - If it crashes, it starts again after 3 s. QUIT/SHUT DOWN from the menu don't
   restart it.
-- SHUT DOWN needs the polkit rule above: a service isn't a console login.
+- SHUT DOWN and joining Wi-Fi need [the polkit rules](#permissions): a service
+  isn't a console login.
 
 ## Windows
 

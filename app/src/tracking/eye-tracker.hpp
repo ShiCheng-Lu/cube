@@ -1,10 +1,12 @@
 #pragma once
 
+#include "camera/camera.hpp"
 #include "tracking/eye-geometry.hpp"
 
 #include <glm/glm.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -24,6 +26,11 @@ public:
     /// the viewer's eyes, in cube units from the shared corner; none when no
     /// face has been seen for a moment
     std::optional<glm::vec3> eye() const;
+
+    /// also hands each camera frame to `listener`, on the tracker's thread
+    /// before it looks for a face (so keep it quick): for others that need the
+    /// camera while the tracker has it, e.g. a QR scanner
+    void setFrameListener(std::function<void(const Camera::Frame&)> listener);
 
     struct Impl;
 

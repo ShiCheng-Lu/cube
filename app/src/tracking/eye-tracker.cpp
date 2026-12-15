@@ -28,6 +28,9 @@ struct EyeTracker::Impl {
     bool everSeen = false;
     int streak = 0;   // frames in a row with a face (on the thread only)
 
+    std::mutex listenerMutex;
+    std::function<void(const Camera::Frame&)> listener;
+
     std::atomic<bool> stop{false};
     std::thread thread;   // last, so it starts after everything above is ready
 
@@ -42,6 +45,10 @@ struct EyeTracker::Impl {
             while (!stop) {
                 if (!camera.waitFrame(std::chrono::milliseconds(200))) continue;
                 Camera::Frame frame = camera.frame();
+                {
+                    std::lock_guard lock(listenerMutex);
+                    if (listener) listener(frame);
+                }
                 std::optional<Face> face = follower.find(frame.pixels, frame.size, frame.stride);
                 Clock::time_point now = Clock::now();
                 if (!face) {
@@ -76,6 +83,11 @@ EyeTracker::EyeTracker(size_t cameraIndex, const std::filesystem::path& faceMode
 EyeTracker::~EyeTracker() {
     impl_->stop = true;
     impl_->thread.join();
+}
+
+void EyeTracker::setFrameListener(std::function<void(const Camera::Frame&)> listener) {
+    std::lock_guard lock(impl_->listenerMutex);
+    impl_->listener = std::move(listener);
 }
 
 std::optional<glm::vec3> EyeTracker::eye() const {

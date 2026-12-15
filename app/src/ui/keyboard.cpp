@@ -38,6 +38,8 @@ void Keyboard::reset(std::string text, size_t maxLength) {
     if (text_.size() > maxLength_) text_.resize(maxLength_);
     shift_ = false;
     symbols_ = false;
+    masked_ = false;
+    typedAt_ = {};
 }
 
 void Keyboard::type(char c) {
@@ -47,6 +49,7 @@ void Keyboard::type(char c) {
         shift_ = false;
     }
     text_ += c;
+    typedAt_ = std::chrono::steady_clock::now();
 }
 
 void Keyboard::addItems(std::vector<PullDownMenu::Item>& items, std::vector<Action>& actions,
@@ -69,7 +72,13 @@ void Keyboard::addItems(std::vector<PullDownMenu::Item>& items, std::vector<Acti
         place(label, {-half, y0, half, y1}, nullptr);
 
         constexpr size_t kShown = 20;
-        std::string shown = text_.size() > kShown ? "..." + text_.substr(text_.size() - kShown + 3) : text_;
+        constexpr auto kReveal = std::chrono::milliseconds(1200);
+        std::string typed = text_;
+        if (masked_ && !typed.empty()) {
+            bool reveal = std::chrono::steady_clock::now() - typedAt_ < kReveal;
+            std::fill(typed.begin(), typed.end() - (reveal ? 1 : 0), '*');
+        }
+        std::string shown = typed.size() > kShown ? "..." + typed.substr(typed.size() - kShown + 3) : typed;
         PullDownMenu::Item field;
         field.label = shown + "_";
         field.style = PullDownMenu::Item::Style::Field;

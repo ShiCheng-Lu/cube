@@ -95,11 +95,31 @@ Wifi::~Wifi() {
 void Wifi::start(std::vector<std::string> args, bool isScan) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (busy_) return;
+        if (busy_) {
+            // Runs after the one running now, unless it's a scan that would
+            // push out a connect waiting to run
+            if (!pending_ || pending_->isScan || !isScan) pending_ = Command{std::move(args), isScan};
+            return;
+        }
         busy_ = true;
     }
     if (worker_.joinable()) worker_.join();   // the last one, finished
-    worker_ = std::thread([this, args = std::move(args), isScan] {
+    worker_ = std::thread([this, command = Command{std::move(args), isScan}]() mutable {
+        for (;;) {
+            execute(command.args, command.isScan);
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!pending_) {
+                busy_ = false;
+                return;
+            }
+            command = std::move(*pending_);
+            pending_.reset();
+        }
+    });
+}
+
+void Wifi::execute(const std::vector<std::string>& args, bool isScan) {
+    {
         std::string output;
         int status = run(args, output);
         // An immediate rescan can be refused; what the radio saw recently will do
@@ -145,8 +165,7 @@ void Wifi::start(std::vector<std::string> args, bool isScan) {
         } else {
             message_ = ok_ ? "connected" : lastLine(output);
         }
-        busy_ = false;
-    });
+    }
 }
 
 void Wifi::scan(bool fresh) {
