@@ -50,7 +50,7 @@ draws straight onto every connected screen through KMS: HDMI and the MIPI panel.
 `--kms` / `--window` force one mode or the other.
 
 ```
-sudo usermod -aG video,render $USER    # once, then log in again
+sudo usermod -aG video,render,input $USER    # once, then log in again
 cd outputs/release && ./cube ../../test.fbx
 ```
 
@@ -67,6 +67,13 @@ cd outputs/release && ./cube ../../test.fbx
   (then the same options without `--identify`).
 - `--rotate <screen>=<degrees>` turns a screen's picture 90, 180 or 270 degrees
   counter-clockwise, for a panel mounted that way, e.g. `--rotate DSI-1=180`.
+- Touching the TOP panel draws a yellow ring around each finger, and the
+  output logs each touch starting (with its pixel position) and ending. The
+  touchscreen needs the touch driver in `../mipi-driver` and read access to
+  `/dev/input` (the `input` group above). A ring should sit under the finger.
+  If it's mirrored or swapped, flip the touch axes in the overlay
+  (`touchscreen-inverted-x` etc., see `../mipi-driver/README`). The device and
+  screen are `kTouchDevice` / `kTouchScreen` in `src/main.cpp`.
 - Nothing else may be driving the screens: stop the desktop first if one is
   running (`sudo systemctl stop lightdm`). The console comes back on exit (Ctrl+C).
 - Each screen line in the output says whether the GPU writes into the screen's
