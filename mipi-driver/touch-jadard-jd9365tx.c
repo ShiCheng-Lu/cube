@@ -19,13 +19,16 @@
  * The read must be one combined transfer; with a STOP in between the chip
  * returns zeros.
  *
- * Touch report (60 bytes at 0x20021120 on the JD9366TC, the same family;
- * override with jadard,report-address if this chip keeps it elsewhere):
- *   byte 0         non-zero while anything is touched
- *   bytes 1..2     unused
- *   bytes 3 + 5*i  point i (0..9): x_hi x_lo y_hi y_lo unused
- *                  x_hi or y_hi above 100 (0xff) means no touch in that slot
- * Load with debug=1 to log every report that changes, to check this layout.
+ * Touch report: 60 bytes at 0x20011120 on the cube's panels (0x20021120 on
+ * the JD9366TC, the same family; jadard,report-address overrides it).
+ * Checked on the panels:
+ *   byte 0         number of fingers down
+ *   bytes 1..2     00 ff
+ *   bytes 3 + 5*i  point i (0..9): x_hi x_lo y_hi y_lo w, in panel pixels
+ *                  (e.g. 00 33 00 30 = 51, 48 near the top-left corner);
+ *                  ff ff ff ff 01 when that slot is empty. w was 01 or 02
+ *                  under a finger, maybe its size; unused here
+ * Load with debug=1 to log every report that changes.
  */
 
 #include <linux/delay.h>
@@ -48,7 +51,7 @@ static const u16 jd_chip_ids[] = { 0x9032, 0x9084 };
 #define JD_SOFT_RESET		0xa5
 #define JD_REG_POR_INIT		0x40008081
 
-#define JD_REPORT_ADDRESS	0x20021120
+#define JD_REPORT_ADDRESS	0x20011120
 #define JD_MAX_POINTS		10
 #define JD_POINT_SIZE		5
 #define JD_POINTS_OFFSET	3
@@ -67,7 +70,7 @@ MODULE_PARM_DESC(debug, "Log every touch report that changes");
 static uint report_address;
 module_param(report_address, uint, 0644);
 MODULE_PARM_DESC(report_address,
-		 "Where to read touch reports (0: the device tree's, else 0x20021120)");
+		 "Where to read touch reports (0: the device tree's, else 0x20011120)");
 
 struct jd_touch {
 	struct i2c_client *client;

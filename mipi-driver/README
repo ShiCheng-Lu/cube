@@ -136,7 +136,8 @@ dmesg | grep -i -e dsi -e jd9365
 
 The JD9365TX has touch built in (I2C address 0x68, doc/Jadard_TP.md). On the
 cube's adapter board its I2C goes through a PCA9306 level shifter to the DISP1
-connector's I2C (RP1 i2c4, `/dev/i2c-4`), which the overlay enables. Two things
+connector's I2C (RP1 i2c4, which Linux numbers 11: `/dev/i2c-11`, after
+`sudo modprobe i2c-dev`), which the overlay enables. Two things
 about the wiring shape the driver:
 
 - TP_INT isn't connected, so the driver reads the chip every 15 ms.
@@ -152,16 +153,17 @@ evtest). Check it with:
 ```
 sudo apt install evtest i2c-tools
 sudo evtest                     # pick "JD9365TX touchscreen", touch the panel
-sudo i2cdetect -y 4             # 68 (or UU once the driver has it) = chip seen
+sudo i2cdetect -y 11            # 68 (or UU once the driver has it) = chip seen
 ```
 
 Coordinates are panel-native, 0..719. `touchscreen-inverted-x`,
 `touchscreen-inverted-y` and `touchscreen-swapped-x-y` can be added to the
 overlay's touchscreen node if they need flipping.
 
-The report layout comes from a driver for the JD9366TC, the same chip family,
-because the vendor notes here don't describe it. If touches don't come through,
-or land in the wrong place, log the raw reports:
+Touch reports are read at 0x20011120. Their layout comes from a driver for
+the JD9366TC, the same chip family (which keeps them at 0x20021120), because
+the vendor notes here don't describe it. If touches don't come through, or
+land in the wrong place, log the raw reports:
 
 ```
 echo 1 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/debug
@@ -172,11 +174,11 @@ dmesg -w | grep report
 To try another report address while it runs (watch dmesg as you touch):
 
 ```
-echo 0x20011120 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/report_address
+echo 0x20021120 | sudo tee /sys/module/touch_jadard_jd9365tx/parameters/report_address
 ```
 
 Once one works, make it stick in the overlay's touchscreen node, e.g.
-`jadard,report-address = <0x20011120>;` (or in the driver's default).
+`jadard,report-address = <0x20021120>;` (or in the driver's default).
 
 
 ## Notes

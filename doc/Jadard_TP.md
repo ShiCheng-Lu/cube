@@ -16,6 +16,7 @@
     read register
     step 1: command  0x20011120
     can directly output the register at 0x20011120
+    (0x20011120 is where the cube's panels keep the touch report)
 
     write register
     step 1: command 0x40008078 03
@@ -30,3 +31,15 @@
     Por init:   0x40008081 (write with value 0x00 to refresh touch panel parameters)
 
     note: Por init and system soft reset should be used together to reset the chip and refresh touch panel data.
+
+## Touch report (checked on the cube's panels)
+    Read 60 bytes at 0x20011120 (backdoor read, one combined transfer)
+    byte 0          number of fingers down
+    bytes 1..2      00 ff
+    bytes 3 + 5*i   point i (0..9): x_hi x_lo y_hi y_lo w, panel pixels 0..719
+                    ff ff ff ff 01 when the slot is empty
+                    w was 01 or 02 under a finger (size? not used)
+    e.g. one finger near top-left:     01 00 ff | 00 33 00 30 01 | ff ff ff ff 01 ...  (51, 48)
+         one finger near bottom-right: 01 00 ff | 02 7d 02 99 01 | ...                 (637, 665)
+         one finger in the middle:     01 00 ff | 01 71 01 70 02 | ...                 (369, 368)
+         two fingers:                  02 00 ff | 00 46 00 5d 02 | 02 90 02 a4 01 | ... (70, 93), (656, 676)
