@@ -3,6 +3,7 @@
 #include "render/stroke-text.hpp"
 #include "render/vulkan.hpp"
 #include "display/window-display.hpp"
+#include "input/touchscreen.hpp"
 #ifdef CUBE_KMS
 #include "display/kms-display.hpp"
 #endif
@@ -18,6 +19,7 @@
 #include "tracking/eye-tracker.hpp"
 #endif
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -32,6 +34,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -174,6 +177,13 @@ const std::array<std::pair<const char*, int>, 2> kDefaultRotations{{
     {"HDMI-A-1", 270},   // RIGHT
     {"DSI-2", 180},      // TOP
 }};
+
+// The TOP panel's touchscreen (mipi-driver/touch-jadard-jd9365tx.c) and the
+// screen it's laid over. Its points are the panel's own pixels, as the screen
+// scans out, before any turn the picture is given.
+constexpr const char* kTouchDevice = "JD9365TX touchscreen";
+constexpr const char* kTouchScreen = "DSI-2";
+constexpr float kTouchRing = 40.0f;   // radius in pixels of the ring drawn around each touch
 
 /// turns a picture `degrees` counter-clockwise (0, 90, 180 or 270) around
 /// the middle of its view, applied after the view's projection
@@ -675,6 +685,36 @@ int main(int argc, char** argv) {
             tileFrame = glm::ortho(1000.0f, 1001.0f, 0.0f, 1.0f, -1.0f, 1.0f);
         }
 
+        // A ring drawn around every touch, to check the touchscreen: a unit
+        // circle far from everything else (at x = 2000), filling a square view
+        // centered on the touch
+        const glm::mat4 touchRing = glm::ortho(1999.0f, 2001.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+        {
+            constexpr int kSegments = 48;
+            const glm::vec3 color(1.0f, 0.85f, 0.2f);
+            for (int s = 0; s < kSegments; ++s) {
+                float a0 = glm::two_pi<float>() * float(s) / kSegments;
+                float a1 = glm::two_pi<float>() * float(s + 1) / kSegments;
+                addThickLine(lines, glm::vec2(2000.0f + 0.9f * std::cos(a0), 0.9f * std::sin(a0)),
+                             glm::vec2(2000.0f + 0.9f * std::cos(a1), 0.9f * std::sin(a1)), 0.08f, color);
+            }
+        }
+        std::unique_ptr<Touchscreen> touchscreen;
+        std::optional<uint32_t> touchTarget;   // the screen it's laid over
+        if (kms) {
+            auto found = std::find(names.begin(), names.end(), kTouchScreen);
+            if (found != names.end()) {
+                touchscreen = Touchscreen::open(kTouchDevice);
+                touchTarget = uint32_t(found - names.begin());
+                if (touchscreen) {
+                    std::printf("%s: touch from %s\n", kTouchScreen, touchscreen->path().c_str());
+                } else {
+                    std::printf("%s: no touchscreen (no input device named \"%s\")\n", kTouchScreen, kTouchDevice);
+                }
+            }
+        }
+        std::set<int> touching;   // ids down last frame, to report touches starting and ending
+
         // Following the viewer's eyes with the camera, on the cube (not in a
         // desktop window: the PC has no camera on the cube)
 #if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
@@ -796,6 +836,28 @@ int main(int argc, char** argv) {
                 }
             }
             for (Renderer::View& view : views) view.viewProj = rotations[view.target] * view.viewProj;
+
+            // Touches, in the panel's own pixels: not turned with the picture
+            if (touchscreen && !touchscreen->poll()) {
+                std::printf("touchscreen gone\n");
+                touchscreen.reset();
+            }
+            if (touchscreen) {
+                glm::vec2 size(renderer->size(*touchTarget));
+                std::set<int> now;
+                for (const Touchscreen::Touch& touch : touchscreen->touches()) {
+                    glm::vec2 at = touch.point * (size - 1.0f);
+                    now.insert(touch.id);
+                    if (!touching.count(touch.id)) std::printf("touch %d at %.0f, %.0f\n", touch.id, at.x, at.y);
+                    glm::ivec2 corner(glm::round(at - kTouchRing));
+                    int side = int(2.0f * kTouchRing);
+                    views.push_back({touchRing, modelToCube, glm::ivec4(corner, side, side), true, *touchTarget, false});
+                }
+                for (int id : touching) {
+                    if (!now.count(id)) std::printf("touch %d lifted\n", id);
+                }
+                touching = std::move(now);
+            }
             renderer->drawFrame(views, bones);
         }
     } catch (const std::exception& e) {
