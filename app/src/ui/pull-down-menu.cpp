@@ -31,6 +31,7 @@ const glm::vec3 kField(0.03f, 0.04f, 0.05f);
 const glm::vec3 kLabelText(0.62f, 0.68f, 0.78f);
 const glm::vec3 kConfirm(0.62f, 0.12f, 0.10f);
 const glm::vec3 kText(0.92f, 0.94f, 0.97f);
+const glm::vec3 kOutline(0.2f, 1.0f, 0.35f);
 
 void addQuad(std::vector<Renderer::LineVertex>& triangles, const std::array<glm::vec2, 4>& corners,
              glm::vec3 color) {
@@ -204,9 +205,10 @@ std::optional<size_t> PullDownMenu::update(const std::vector<Touch>& touches, co
     return picked;
 }
 
-void PullDownMenu::draw(const std::vector<Item>& items, std::vector<Renderer::LineVertex>& triangles,
-                        std::vector<Renderer::LineVertex>& lines,
-                        std::vector<Renderer::TextVertex>& text) const {
+void PullDownMenu::draw(const std::vector<Item>& items, Drawing& out) const {
+    std::vector<Renderer::LineVertex>& triangles = out.triangles;
+    std::vector<Renderer::LineVertex>& lines = out.lines;
+    std::vector<Renderer::TextVertex>& text = out.text;
     // Nothing at all until it's pulled
     if (edge_ >= top_ - 0.5f) return;
 
@@ -225,6 +227,29 @@ void PullDownMenu::draw(const std::vector<Item>& items, std::vector<Renderer::Li
         const glm::vec4& r = rects[i];
         const Item& item = items[i];
         bool confirming = confirming_ == i;
+        if (item.style == Item::Style::Picture) {
+            addQuad(triangles, {toPanel({r.x, r.y}), toPanel({r.z, r.y}), toPanel({r.z, r.w}), toPanel({r.x, r.w})},
+                    kField);
+            if (item.pictureSize.x <= 0.0f || item.pictureSize.y <= 0.0f) continue;
+            // As big as fits, its shape kept, centered
+            glm::vec2 box(r.z - r.x, r.w - r.y);
+            float scale = std::min(box.x / item.pictureSize.x, box.y / item.pictureSize.y);
+            glm::vec2 half = item.pictureSize * scale * 0.5f;
+            glm::vec2 mid((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+            // 0..1 across the picture (y down) -> panel pixels
+            auto at = [&](glm::vec2 uv) { return toPanel(mid + glm::vec2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f) * half); };
+            auto vertex = [&](glm::vec2 uv) { return Renderer::TextVertex{glm::vec3(at(uv), 0.0f), uv, glm::vec3(1.0f)}; };
+            for (glm::vec2 uv : {glm::vec2(0, 0), glm::vec2(1, 0), glm::vec2(1, 1), glm::vec2(0, 0), glm::vec2(1, 1),
+                                 glm::vec2(0, 1)}) {
+                out.picture.push_back(vertex(uv));
+            }
+            for (const std::array<glm::vec2, 4>& corners : item.outlines) {
+                for (size_t k = 0; k < corners.size(); ++k) {
+                    addThickLine(lines, at(corners[k]), at(corners[(k + 1) % corners.size()]), 3.0f, kOutline);
+                }
+            }
+            continue;
+        }
         if (item.style != Item::Style::Label) {
             glm::vec3 fill = item.style == Item::Style::Field  ? kField
                              : confirming                      ? kConfirm

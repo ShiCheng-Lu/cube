@@ -2,6 +2,7 @@
 
 #include "camera/camera.hpp"
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -47,6 +48,18 @@ public:
     /// why the camera couldn't be opened, if it couldn't
     std::string problem() const;
 
+    /// what the camera sees while scanning, small, to line a code up with
+    struct Preview {
+        glm::uvec2 size{0};                 // 0 until a frame has come in
+        std::vector<uint8_t> rgba;          // top row first, mirrored like a looking glass
+        // the codes found in the last frame decoded: their corners, 0..1
+        // across the picture (y down), in the order quirc gives them
+        std::vector<std::array<glm::vec2, 4>> codes;
+        uint64_t number = 0;                // counts changes
+    };
+    /// copies the preview into `out` if it changed since `out` was filled; any thread
+    bool preview(Preview& out) const;
+
 private:
     void decodeLoop();
     void cameraLoop();
@@ -65,6 +78,9 @@ private:
     std::optional<std::string> found_;
     std::string problem_;
     std::thread decoder_;
+
+    mutable std::mutex previewMutex_;   // never held with mutex_
+    Preview preview_;
 
     std::atomic<bool> cameraStop_{false};
     std::thread camera_;            // reading the camera itself, while active

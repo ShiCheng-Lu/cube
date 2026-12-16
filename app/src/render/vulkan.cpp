@@ -73,8 +73,17 @@ struct Frame {
     vk::raii::DescriptorSet skinDescriptors{nullptr};
     Buffer overlay;     // host-visible, this frame's overlay vertices
     size_t overlayCapacity = 0;   // in vertices
-    Buffer text;        // host-visible, this frame's overlay text vertices
+    Buffer text;        // host-visible, this frame's overlay text and picture vertices
     size_t textCapacity = 0;      // in vertices
+    // Its copy of the overlay picture (setPicture), so changing it never
+    // touches one a frame still in flight reads
+    Image picture;
+    glm::uvec2 pictureSize{0};
+    Buffer pictureStaging;
+    vk::raii::DescriptorPool picturePool{nullptr};
+    vk::raii::DescriptorSet pictureSet{nullptr};
+    uint64_t pictureVersion = 0;
+    bool pictureUpload = false;   // copy pictureStaging into `picture` first thing this frame
 };
 
 /// the vertex shaders' push constants (mesh.vert, line.vert)
@@ -108,6 +117,7 @@ struct OverlayDraw {
     uint32_t firstTriangle, triangleVertices;
     uint32_t firstLine, lineVertices;
     uint32_t firstText, textVertices;   // in the frame's text buffer
+    uint32_t firstPicture, pictureVertices;   // the same
 };
 
 uint32_t findMemoryType(const vk::raii::PhysicalDevice& physical, uint32_t typeBits,
@@ -176,6 +186,10 @@ struct Renderer::Impl {
     vk::raii::DescriptorSetLayout fontSetLayout{nullptr};
     vk::raii::PipelineLayout textPipelineLayout{nullptr};
     vk::raii::Pipeline textPipeline{nullptr};              // 2D overlay text, blended
+    vk::raii::Pipeline picturePipeline{nullptr};           // 2D overlay pictures
+    std::vector<uint8_t> picturePixels;                    // the latest setPicture, RGBA
+    glm::uvec2 pictureSize{0};
+    uint64_t pictureVersion = 0;                           // counts setPicture calls
     vk::raii::Sampler fontSampler{nullptr};
     Image font;                                            // the atlas, once setFont has been called
     vk::raii::DescriptorPool fontPool{nullptr};
@@ -582,6 +596,10 @@ void Renderer::Impl::createPipelines(const std::filesystem::path& shaderDir) {
         shaderDir, "text.vert.spv", "text.frag.spv",
         vk::PipelineVertexInputStateCreateInfo({}, textBinding, textAttributes),
         vk::PrimitiveTopology::eTriangleList, false, /*cull=*/false, *textPipelineLayout, /*blend=*/true);
+    picturePipeline = createGraphicsPipeline(
+        shaderDir, "text.vert.spv", "picture.frag.spv",
+        vk::PipelineVertexInputStateCreateInfo({}, textBinding, textAttributes),
+        vk::PrimitiveTopology::eTriangleList, false, /*cull=*/false, *textPipelineLayout);
     fontSampler = vk::raii::Sampler(device, vk::SamplerCreateInfo(
         {}, vk::Filter::eLinear, vk::Filter::eLinear, vk::SamplerMipmapMode::eNearest,
         vk::SamplerAddressMode::eClampToEdge, vk::SamplerAddressMode::eClampToEdge,
@@ -745,6 +763,16 @@ void Renderer::Impl::recordViews(vk::raii::CommandBuffer& cmd, vk::Image image, 
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *overlayTrianglePipeline);
             cmd.draw(o.triangleVertices, 1, o.firstTriangle, 0);
         }
+        if (o.pictureVertices > 0 && *frames[frameIndex].pictureSet) {
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *picturePipeline);
+            cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *textPipelineLayout, 0,
+                                   *frames[frameIndex].pictureSet, {});
+            cmd.bindVertexBuffers(0, *frames[frameIndex].text.buffer, {0});
+            cmd.pushConstants<Push>(*textPipelineLayout, vk::ShaderStageFlagBits::eVertex, 0,
+                                    viewPush(pixels, o.clip, pixels));
+            cmd.draw(o.pictureVertices, 1, o.firstPicture, 0);
+            cmd.bindVertexBuffers(0, overlay, {0});   // back to the shapes' vertices for the lines
+        }
         if (o.lineVertices > 0) {
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *linePipeline);
             cmd.draw(o.lineVertices, 1, o.firstLine, 0);
@@ -765,6 +793,28 @@ void Renderer::Impl::recordCommands(Frame& frame, uint32_t imageIndex, std::span
     vk::raii::CommandBuffer& cmd = frame.cmd;
     cmd.reset();
     cmd.begin(vk::CommandBufferBeginInfo(vk::CommandBufferUsageFlagBits::eOneTimeSubmit));
+
+    // A new overlay picture: its whole image is replaced, so what was there doesn't matter
+    if (frame.pictureUpload) {
+        vk::ImageSubresourceRange whole(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTransfer, {}, {},
+                            {},
+                            vk::ImageMemoryBarrier({}, vk::AccessFlagBits::eTransferWrite,
+                                                   vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal,
+                                                   VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED,
+                                                   *frame.picture.image, whole));
+        cmd.copyBufferToImage(*frame.pictureStaging.buffer, *frame.picture.image,
+                              vk::ImageLayout::eTransferDstOptimal,
+                              vk::BufferImageCopy(0, 0, 0, {vk::ImageAspectFlagBits::eColor, 0, 0, 1}, {0, 0, 0},
+                                                  {frame.pictureSize.x, frame.pictureSize.y, 1}));
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eFragmentShader, {},
+                            {}, {},
+                            vk::ImageMemoryBarrier(vk::AccessFlagBits::eTransferWrite,
+                                                   vk::AccessFlagBits::eShaderRead,
+                                                   vk::ImageLayout::eTransferDstOptimal,
+                                                   vk::ImageLayout::eShaderReadOnlyOptimal, VK_QUEUE_FAMILY_IGNORED,
+                                                   VK_QUEUE_FAMILY_IGNORED, *frame.picture.image, whole));
+    }
 
     // Skin every vertex once; all views below share the result
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, *skinPipeline);
@@ -966,6 +1016,15 @@ void Renderer::setFont(uint32_t width, uint32_t height, std::span<const uint8_t>
         vk::WriteDescriptorSet(*r.fontSet, 0, 0, vk::DescriptorType::eCombinedImageSampler, image), {});
 }
 
+void Renderer::setPicture(uint32_t width, uint32_t height, std::span<const uint8_t> rgba) {
+    Impl& r = *impl_;
+    size_t bytes = size_t(width) * height * 4;
+    if (rgba.size() < bytes) throw std::runtime_error("picture is smaller than its size");
+    r.picturePixels.assign(rgba.begin(), rgba.begin() + std::ptrdiff_t(bytes));
+    r.pictureSize = {width, height};
+    ++r.pictureVersion;
+}
+
 void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4> bones,
                          std::span<const Overlay> overlays) {
     Impl& r = *impl_;
@@ -1008,11 +1067,41 @@ void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4>
                                        vk::BufferUsageFlagBits::eVertexBuffer);
     }
     size_t textVertices = 0;
-    for (const Overlay& o : overlays) textVertices += o.text.size();
+    for (const Overlay& o : overlays) textVertices += o.text.size() + o.picture.size();
     if (textVertices > frame.textCapacity || !*frame.text.buffer) {
         frame.textCapacity = std::max<size_t>({textVertices, frame.textCapacity * 2, 4096});
         frame.text = r.createBuffer(frame.textCapacity * sizeof(TextVertex), vk::BufferUsageFlagBits::eVertexBuffer);
     }
+    // This frame's copy of the overlay picture, if it's changed since this frame was last drawn
+    frame.pictureUpload = false;
+    if (frame.pictureVersion != r.pictureVersion && r.pictureSize.x > 0 && r.pictureSize.y > 0) {
+        if (frame.pictureSize != r.pictureSize) {
+            frame.pictureSet = nullptr;
+            frame.picturePool = nullptr;
+            // sRGB like the screens it ends up on, so its colors come out as they went in
+            frame.picture = r.createImage({r.pictureSize.x, r.pictureSize.y}, vk::Format::eR8G8B8A8Srgb,
+                                          vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+                                          vk::ImageAspectFlagBits::eColor);
+            frame.pictureStaging = r.createBuffer(vk::DeviceSize(r.pictureSize.x) * r.pictureSize.y * 4,
+                                                  vk::BufferUsageFlagBits::eTransferSrc);
+            vk::DescriptorPoolSize poolSize(vk::DescriptorType::eCombinedImageSampler, 1);
+            frame.picturePool = vk::raii::DescriptorPool(r.device, vk::DescriptorPoolCreateInfo(
+                vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet, 1, poolSize));
+            vk::raii::DescriptorSets sets(r.device,
+                                          vk::DescriptorSetAllocateInfo(*frame.picturePool, *r.fontSetLayout));
+            frame.pictureSet = std::move(sets[0]);
+            vk::DescriptorImageInfo image(*r.fontSampler, *frame.picture.view,
+                                          vk::ImageLayout::eShaderReadOnlyOptimal);
+            r.device.updateDescriptorSets(
+                vk::WriteDescriptorSet(*frame.pictureSet, 0, 0, vk::DescriptorType::eCombinedImageSampler, image),
+                {});
+            frame.pictureSize = r.pictureSize;
+        }
+        std::memcpy(frame.pictureStaging.mapped, r.picturePixels.data(), r.picturePixels.size());
+        frame.pictureVersion = r.pictureVersion;
+        frame.pictureUpload = true;
+    }
+
     r.overlayDraws.clear();
     auto* out = static_cast<LineVertex*>(frame.overlay.mapped);
     auto* textOut = static_cast<TextVertex*>(frame.text.mapped);
@@ -1020,9 +1109,13 @@ void Renderer::drawFrame(std::span<const View> views, std::span<const glm::mat4>
     uint32_t textUsed = 0;
     for (const Overlay& o : overlays) {
         OverlayDraw d{o.target, o.rect, o.space, o.toClip, o.clip, used, uint32_t(o.triangles.size()), 0,
-                      uint32_t(o.lines.size()), textUsed, uint32_t(o.text.size())};
+                      uint32_t(o.lines.size()), textUsed, uint32_t(o.text.size()), 0, 0};
         std::copy(o.text.begin(), o.text.end(), textOut + textUsed);
         textUsed += d.textVertices;
+        d.firstPicture = textUsed;
+        d.pictureVertices = uint32_t(o.picture.size());
+        std::copy(o.picture.begin(), o.picture.end(), textOut + textUsed);
+        textUsed += d.pictureVertices;
         std::copy(o.triangles.begin(), o.triangles.end(), out + used);
         used += d.triangleVertices;
         d.firstLine = used;

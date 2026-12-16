@@ -992,6 +992,9 @@ int main(int argc, char** argv) {
         };
 
         [[maybe_unused]] bool qrNotWifi = false;   // the last QR code read wasn't a Wi-Fi one
+#ifdef CUBE_CAMERA
+        QrScanner::Preview qrPreview;   // what the camera sees, shown while scanning
+#endif
 
         // SCREENS: which screen shows LEFT and RIGHT, and how each panel is
         // turned, changed while it runs (for this run only: each change prints
@@ -1168,9 +1171,25 @@ int main(int argc, char** argv) {
                 break;
             }
             case Page::WifiQr: {
-                // The camera sits at the corner the three panels share
-                addLabel("Hold a Wi-Fi QR code", 22.0f);
-                addLabel("in front of the cube's corner", 22.0f);
+                // Laid out by hand around what the camera sees, which is as
+                // big as the diamond allows. The camera sits at the corner the
+                // three panels share.
+                auto place = [&](PullDownMenu::Item item, glm::vec4 rect, std::function<void()> action = [] {}) {
+                    item.rect = rect;
+                    items.push_back(std::move(item));
+                    actions.push_back(std::move(action));
+                };
+                PullDownMenu::Item title("Hold a Wi-Fi QR code up to the camera");
+                title.style = PullDownMenu::Item::Style::Label;
+                title.textHeight = 20.0f;
+                place(title, {-190.0f, 245.0f, 190.0f, 285.0f});
+#ifdef CUBE_CAMERA
+                PullDownMenu::Item picture;
+                picture.style = PullDownMenu::Item::Style::Picture;
+                picture.pictureSize = glm::vec2(qrPreview.size);
+                picture.outlines = qrPreview.codes;
+                place(picture, {-240.0f, -125.0f, 240.0f, 235.0f});
+#endif
                 std::string status = "Looking...";
 #ifdef CUBE_CAMERA
                 if (qrScanner && !qrScanner->problem().empty()) {
@@ -1181,8 +1200,11 @@ int main(int argc, char** argv) {
                     status = "That code isn't a Wi-Fi one";
                 }
 #endif
-                addLabel(status);
-                add("BACK", [&] { page = Page::Wifi; });
+                PullDownMenu::Item statusLabel(status);
+                statusLabel.style = PullDownMenu::Item::Style::Label;
+                statusLabel.textHeight = 20.0f;
+                place(statusLabel, {-280.0f, -185.0f, 280.0f, -135.0f});
+                place(PullDownMenu::Item("BACK"), {-200.0f, -275.0f, 200.0f, -205.0f}, [&] { page = Page::Wifi; });
                 break;
             }
             case Page::WifiName:
@@ -1238,8 +1260,7 @@ int main(int argc, char** argv) {
             }
             return items;
         };
-        std::vector<Renderer::LineVertex> overlayTriangles, overlayLines;
-        std::vector<Renderer::TextVertex> overlayText;
+        PullDownMenu::Drawing menuDrawing;
         // On the SCREENS page each side panel says which face it is, like --identify
         std::vector<std::vector<Renderer::LineVertex>> screenLabels(shows.size());
         const std::vector<Renderer::LineVertex> labelBackground = [] {
@@ -1461,6 +1482,9 @@ int main(int argc, char** argv) {
                 // The camera reads QR codes only while their page is showing
                 if (qrScanner) {
                     qrScanner->setActive(page == Page::WifiQr && menu->visible());
+                    if (qrScanner->preview(qrPreview) && qrPreview.size.x > 0) {
+                        renderer->setPicture(qrPreview.size.x, qrPreview.size.y, qrPreview.rgba);
+                    }
                     if (std::optional<std::string> text = qrScanner->take()) {
                         if (std::optional<WifiQr> code = parseWifiQr(*text)) {
                             std::printf("wifi: QR code for %s\n", code->ssid.c_str());
@@ -1490,18 +1514,17 @@ int main(int argc, char** argv) {
                         menu->setTurn(turns[*top] - mountedTurn(Show::FaceY));
                     }
                 }
-                overlayTriangles.clear();
-                overlayLines.clear();
-                overlayText.clear();
-                menu->draw(items, overlayTriangles, overlayLines, overlayText);
+                menuDrawing.clear();
+                menu->draw(items, menuDrawing);
                 for (const PullDownMenu::Touch& touch : panelTouches) {
-                    addRing(overlayLines, touch.at, kTouchRing, glm::vec3(1.0f, 0.85f, 0.2f));
+                    addRing(menuDrawing.lines, touch.at, kTouchRing, glm::vec3(1.0f, 0.85f, 0.2f));
                 }
                 Renderer::Overlay overlay;
                 overlay.target = window ? 0 : *touchTarget;
-                overlay.triangles = overlayTriangles;
-                overlay.lines = overlayLines;
-                overlay.text = overlayText;
+                overlay.triangles = menuDrawing.triangles;
+                overlay.lines = menuDrawing.lines;
+                overlay.text = menuDrawing.text;
+                overlay.picture = menuDrawing.picture;
                 if (window) {
                     overlay.rect = topTile;
                     overlay.space = glm::vec2(kPanelPixels);

@@ -84,6 +84,9 @@ public:
         std::span<const LineVertex> triangles;   // three per filled triangle
         std::span<const LineVertex> lines;       // two per line
         std::span<const TextVertex> text;        // three per triangle, drawn last; needs setFont
+        // three per triangle, cut from the picture given to setPicture, drawn
+        // over `triangles` (positions and uv as for text; color tints it)
+        std::span<const TextVertex> picture;
     };
 
     /// `sceneLines` are part of the scene, hidden behind the model like any
@@ -105,6 +108,11 @@ public:
     /// the font atlas Overlay::text is cut from: a signed distance field,
     /// `width` x `height` bytes, 128 on a glyph's outline and more inside
     void setFont(uint32_t width, uint32_t height, std::span<const uint8_t> pixels);
+
+    /// the picture Overlay::picture is cut from, for the frames drawn from now
+    /// on: `width` x `height` RGBA pixels, top row first. Cheap enough for
+    /// every frame of a camera at a few hundred pixels across.
+    void setPicture(uint32_t width, uint32_t height, std::span<const uint8_t> rgba);
 
     /// draw one frame; `bones` is the palette from AnimatedModel::evaluate,
     /// `overlays` go on top. With screens, returns once every screen has the

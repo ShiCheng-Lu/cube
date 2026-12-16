@@ -120,6 +120,8 @@ cd outputs/release && ./cube
     from a Wi-Fi QR code instead (the kind phones show to share a network,
     `WIFI:T:WPA;S:<name>;P:<password>;;`): hold it in front of the cube's
     corner, where the camera is, and it joins as soon as the code is read.
+    The page shows what the camera sees, mirrored like a looking glass, with
+    a green outline around any code it spots, to line the code up.
     The camera reads codes only while that page is open; with eye tracking
     running it shares the tracker's frames, otherwise it's opened just for
     that page. Codes are read by quirc, which CMake downloads. The network is saved, and the Pi rejoins it

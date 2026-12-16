@@ -6,6 +6,7 @@ class Font;
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -34,6 +35,7 @@ public:
             Button,   // tapped to pick it
             Label,    // text only, not tappable
             Field,    // text in a sunken box (typed text), not tappable
+            Picture,  // the overlay picture (Renderer::setPicture) fit in its rect, not tappable
         };
 
         std::string label;          // in the stroke font (printable ASCII)
@@ -46,6 +48,10 @@ public:
         // is fully open. None: stacked under the ones before it.
         std::optional<glm::vec4> rect;
         float textHeight = 0.0f;    // of capitals; 0 for the usual
+        // Picture: its size (for its shape), and shapes outlined over it, by
+        // their corners 0..1 across it (y down)
+        glm::vec2 pictureSize{0.0f};
+        std::vector<std::array<glm::vec2, 4>> outlines;
 
         Item() = default;
         explicit Item(std::string text, bool lit = false) : label(std::move(text)), selected(lit) {}
@@ -68,11 +74,21 @@ public:
     /// Takes this frame's touches; returns the index of an item picked
     std::optional<size_t> update(const std::vector<Touch>& touches, const std::vector<Item>& items, double now);
 
-    /// Appends the menu's shapes, in panel pixels, for a Renderer::Overlay;
-    /// nothing while it's closed. Its words go in `text` with a font, else
-    /// they're drawn with lines.
-    void draw(const std::vector<Item>& items, std::vector<Renderer::LineVertex>& triangles,
-              std::vector<Renderer::LineVertex>& lines, std::vector<Renderer::TextVertex>& text) const;
+    /// what the menu draws, in panel pixels, for a Renderer::Overlay
+    struct Drawing {
+        std::vector<Renderer::LineVertex> triangles, lines;
+        std::vector<Renderer::TextVertex> text;      // with a font (else its words are lines)
+        std::vector<Renderer::TextVertex> picture;   // Picture items
+        void clear() {
+            triangles.clear();
+            lines.clear();
+            text.clear();
+            picture.clear();
+        }
+    };
+
+    /// Appends the menu's shapes to `out`; nothing while it's closed
+    void draw(const std::vector<Item>& items, Drawing& out) const;
 
     /// the font to write with (it must outlive the menu); null: the stroke font
     void setFont(const Font* font) { font_ = font; }
