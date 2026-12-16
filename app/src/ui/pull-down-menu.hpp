@@ -77,6 +77,11 @@ public:
     /// the font to write with (it must outlive the menu); null: the stroke font
     void setFont(const Font* font) { font_ = font; }
 
+    /// the panel's picture turned `degrees` counter-clockwise (a multiple of
+    /// 90) from how the menu was laid out, so it turns with it (pulled from
+    /// the corner across from the one the panels share). Only while it's closed.
+    void setTurn(int degrees);
+
     bool visible() const;
     /// slides it shut
     void close();

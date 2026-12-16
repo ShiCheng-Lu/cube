@@ -941,7 +941,7 @@ int main(int argc, char** argv) {
         std::optional<glm::vec3> heldEye;          // the last eye the camera saw
 
         // Its pages: the main one, then lists of the models and of the animations
-        enum class Page { Main, Models, Animations, Wifi, WifiQr, WifiName, WifiPassword, WifiJoin };
+        enum class Page { Main, Models, Animations, Wifi, WifiQr, WifiName, WifiPassword, WifiJoin, Screens };
         Page page = Page::Main;
         size_t pageStart = 0;            // first entry shown on a list page
         constexpr size_t kPerPage = 5;   // entries per list page, with MORE and BACK below them
@@ -993,6 +993,53 @@ int main(int argc, char** argv) {
         };
 
         [[maybe_unused]] bool qrNotWifi = false;   // the last QR code read wasn't a Wi-Fi one
+
+        // SCREENS: which screen shows LEFT and RIGHT, and how each panel is
+        // turned, changed while it runs (for this run only: each change prints
+        // the options that make it stick)
+        auto screenOf = [&](Show face) -> std::optional<size_t> {
+            auto found = std::find(shows.begin(), shows.end(), face);
+            if (found == shows.end()) return std::nullopt;
+            return size_t(found - shows.begin());
+        };
+        auto printScreens = [&] {
+            std::string options;
+            for (Show face : {Show::FaceX, Show::FaceZ, Show::FaceY}) {
+                if (auto i = screenOf(face)) {
+                    std::string option = face == Show::FaceX ? "--left" : face == Show::FaceZ ? "--right" : "--top";
+                    options += " " + option + " " + names[*i];
+                }
+            }
+            for (Show face : {Show::FaceX, Show::FaceZ, Show::FaceY}) {
+                if (auto i = screenOf(face)) options += " --rotate " + names[*i] + "=" + std::to_string(turns[*i]);
+            }
+            std::printf("screens:%s\n", options.c_str());
+        };
+        auto turnScreen = [&](Show face) {
+            if (auto i = screenOf(face)) {
+                turns[*i] = (turns[*i] + 90) % 360;
+                rotations[*i] = clipRotation(turns[*i]);
+                printScreens();
+            }
+        };
+        // The panels stay where they are, so each keeps its turn: it goes with its face
+        auto swapSides = [&] {
+            std::optional<size_t> left = screenOf(Show::FaceX), right = screenOf(Show::FaceZ);
+            if (left && right) {
+                std::swap(shows[*left], shows[*right]);
+                std::swap(turns[*left], turns[*right]);
+                std::swap(rotations[*left], rotations[*right]);
+            } else if (left) {
+                shows[*left] = Show::FaceZ;
+            } else if (right) {
+                shows[*right] = Show::FaceX;
+            }
+            printScreens();
+        };
+        auto turnLabel = [&](Show face) {
+            std::optional<size_t> i = screenOf(face);
+            return "TURN " + std::string(showName(face)) + " (" + std::to_string(i ? turns[*i] : 0) + ")";
+        };
 
         std::vector<std::function<void()>> actions;   // what each item does
         auto menuItems = [&] {
@@ -1054,6 +1101,7 @@ int main(int argc, char** argv) {
                     });
                 }
 #endif
+                if (screenOf(Show::FaceX) || screenOf(Show::FaceZ)) add("SCREENS", [&] { page = Page::Screens; });
                 add("CLOSE", [&] { menu->close(); });
                 items.push_back(kms ? PullDownMenu::Item::confirmed("SHUT DOWN", "TAP AGAIN TO SHUT DOWN")
                                     : PullDownMenu::Item::confirmed("QUIT", "TAP AGAIN TO QUIT"));
@@ -1160,6 +1208,21 @@ int main(int argc, char** argv) {
                     items, actions, "Password for " + printable(joinSsid), "CANCEL", [&] { page = Page::Wifi; },
                     "CONNECT", [&] { joinNetwork(joinSsid, keyboard.text()); }, 8);
                 break;
+            case Page::Screens: {
+                std::string wiring;
+                for (Show face : {Show::FaceX, Show::FaceZ}) {
+                    std::optional<size_t> i = screenOf(face);
+                    if (!wiring.empty()) wiring += "   ";
+                    wiring += std::string(showName(face)) + " " + (i ? printable(names[*i]) : std::string("-"));
+                }
+                addLabel(wiring);
+                add("SWAP LEFT AND RIGHT", swapSides);
+                for (Show face : {Show::FaceX, Show::FaceZ, Show::FaceY}) {
+                    if (screenOf(face)) add(turnLabel(face), [&, face] { turnScreen(face); });
+                }
+                add("BACK", [&] { page = Page::Main; });
+                break;
+            }
             case Page::WifiJoin:
                 if (wifi.busy()) {
                     addLabel("Joining " + printable(joinSsid) + "...", 22.0f);
@@ -1184,6 +1247,13 @@ int main(int argc, char** argv) {
         };
         std::vector<Renderer::LineVertex> overlayTriangles, overlayLines;
         std::vector<Renderer::TextVertex> overlayText;
+        // On the SCREENS page each side panel says which face it is, like --identify
+        std::vector<std::vector<Renderer::LineVertex>> screenLabels(shows.size());
+        const std::vector<Renderer::LineVertex> labelBackground = [] {
+            const glm::vec3 color(0.06f);
+            return std::vector<Renderer::LineVertex>{{{0, 0, 0}, color},   {{60, 0, 0}, color}, {{60, 60, 0}, color},
+                                                     {{0, 0, 0}, color},   {{60, 60, 0}, color}, {{0, 60, 0}, color}};
+        }();
 
         // The big view shows the cube as it looks: only what's on the panels,
         // inside the outline of its body. V in the window shows the scene
@@ -1305,6 +1375,19 @@ int main(int argc, char** argv) {
                 }
             }
             for (Renderer::View& view : views) view.viewProj = rotations[view.target] * view.viewProj;
+            if (menu && page == Page::Screens && menu->visible()) {
+                for (uint32_t i = 0; i < shows.size(); ++i) {
+                    if (shows[i] != Show::FaceX && shows[i] != Show::FaceZ) continue;
+                    screenLabels[i].clear();
+                    glm::mat4 patch = addLabel(screenLabels[i], 0, shows[i], names[i]);
+                    Renderer::Overlay label;
+                    label.target = i;
+                    label.toClip = rotations[i] * patch;   // turned like the panel's picture
+                    label.triangles = labelBackground;
+                    label.lines = screenLabels[i];
+                    overlays.push_back(label);
+                }
+            }
 
             // Touches on the TOP panel, in its own pixels (not turned with the
             // picture): from its touchscreen on the cube, or from the left
@@ -1407,7 +1490,13 @@ int main(int argc, char** argv) {
                     }
                     items = menuItems();
                 }
-                if (!menu->visible()) page = Page::Main;   // it opens on the main page
+                if (!menu->visible()) {
+                    page = Page::Main;   // it opens on the main page
+                    // laid out for the TOP panel turned as by default; turned as it is now
+                    if (std::optional<size_t> top = screenOf(Show::FaceY); top && kms) {
+                        menu->setTurn(turns[*top] - mountedTurn(Show::FaceY));
+                    }
+                }
                 overlayTriangles.clear();
                 overlayLines.clear();
                 overlayText.clear();

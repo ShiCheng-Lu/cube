@@ -49,6 +49,21 @@ PullDownMenu::PullDownMenu(glm::vec2 panelSize)
     edge_ = target_ = top_;
 }
 
+void PullDownMenu::setTurn(int degrees) {
+    if (visible()) return;
+    // counter-clockwise as seen, in pixels (y down)
+    auto turn = [&](glm::vec2 v) {
+        switch (((degrees % 360) + 360) % 360) {
+        case 90: return glm::vec2(v.y, -v.x);
+        case 180: return -v;
+        case 270: return glm::vec2(-v.y, v.x);
+        default: return v;
+        }
+    };
+    right_ = turn(glm::normalize(glm::vec2(-1.0f, -1.0f)));
+    up_ = turn(glm::normalize(glm::vec2(-1.0f, 1.0f)));
+}
+
 bool PullDownMenu::visible() const {
     return edge_ < top_ - 0.5f || (finger_.has_value() && dragging_);
 }

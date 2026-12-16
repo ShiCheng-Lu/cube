@@ -133,6 +133,16 @@ cd outputs/release && ./cube
     Without it the networks are still listed, but joining fails with "Not
     allowed: needs the polkit rule". `nmcli device wifi list` and
     `journalctl -u cube` help when something doesn't work.
+  - SCREENS (on the cube's screens, not in the window) fixes the wiring
+    while it runs: SWAP LEFT AND RIGHT for HDMI cables plugged in the other
+    way round, and TURN LEFT/RIGHT/TOP to turn a panel's picture 90 degrees
+    counter-clockwise (the number is its turn now). While the page is open
+    each side panel shows its face's name and an arrow, which should point
+    to the corner the three panels share. Swapping keeps each panel's turn
+    with it. Changes last until the app stops: each one prints the options
+    that give the same result (`screens: --left ... --rotate ...`, also in
+    `journalctl -u cube`), for the command line or as new defaults
+    (`kDefaultFaces`, `kDefaultRotations` in `src/main.cpp`).
   - SHUT DOWN (tap it twice) quits and powers the Pi off with `systemctl
     poweroff`. That works for the user logged in on the Pi's own console.
     Over SSH or as a service, polkit refuses it unless a rule allows it.
