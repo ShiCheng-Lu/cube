@@ -82,7 +82,7 @@ sudo usermod -aG video,render,input $USER    # once, then log in again
 cd outputs/release && ./cube
 ```
 
-- By default HDMI-A-2 shows LEFT (+x) and HDMI-A-1 shows RIGHT (-z), turned
+- By default HDMI-A-1 shows LEFT (+x) and HDMI-A-2 shows RIGHT (-z), turned
   270 degrees (90 clockwise); DSI-2 (the top panel) is turned 180 degrees. Other
   square screens get the faces left over (TOP, +y) and any
   other screen (a monitor) shows the overview. Change the defaults in
@@ -91,7 +91,7 @@ cd outputs/release && ./cube
 - `--identify` shows each screen's face and connector name instead of the scene,
   with an arrow to the corner the three panels share: mount each panel so all
   three arrows meet there. Fix the order with the connector names it shows:
-  `./cube --identify --top DSI-1 --left HDMI-A-1 --right HDMI-A-2`
+  `./cube --identify --top DSI-1 --left HDMI-A-2 --right HDMI-A-1`
   (then the same options without `--identify`).
 - `--rotate <screen>=<degrees>` turns a screen's picture 90, 180 or 270 degrees
   counter-clockwise, for a panel mounted that way, e.g. `--rotate DSI-1=180`.
@@ -112,7 +112,7 @@ cd outputs/release && ./cube
   - MODEL lists every `.fbx` file in `res/` (five at a time, MORE for the
     next five); tap one to show it.
   - ANIMATION lists the model's animations by name; tap one to play it.
-  - WI-FI (showing the network joined now) lists the networks around,
+  - WI-FI lists the networks around,
     strongest first, three at a time. Tap one to join it: a secured one asks
     for its password on an on-screen keyboard (?123 for digits and
     punctuation, SHIFT for one capital). OTHER NETWORK is for one that

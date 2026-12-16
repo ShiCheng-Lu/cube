@@ -176,13 +176,13 @@ glm::mat4 addLabel(std::vector<Renderer::LineVertex>& lines, int index, Show sho
 // face, and which panels are mounted turned. Faces not listed here go to the
 // other square screens; --top/--left/--right and --rotate override these.
 const std::array<const char*, 3> kDefaultFaces{
-    "HDMI-A-2",   // LEFT  (+x)
+    "HDMI-A-1",   // LEFT  (+x)
     nullptr,      // TOP   (+y): whichever square screen is left over
-    "HDMI-A-1",   // RIGHT (-z)
+    "HDMI-A-2",   // RIGHT (-z)
 };
 // degrees counter-clockwise
 const std::array<std::pair<const char*, int>, 2> kDefaultRotations{{
-    {"HDMI-A-1", 270},   // RIGHT
+    {"HDMI-A-2", 270},   // RIGHT
     {"DSI-2", 180},      // TOP
 }};
 
@@ -972,7 +972,6 @@ int main(int argc, char** argv) {
         // Wi-Fi: networks found, one picked to join, and the keyboard for its
         // password (or for the name of one that doesn't announce itself)
         Wifi wifi;
-        if (!identify) wifi.scan(false);   // to show the network joined now
         std::string joinSsid;
         bool joinHidden = false;
         Keyboard keyboard;
@@ -1084,14 +1083,11 @@ int main(int argc, char** argv) {
                         pageStart = animation / kPerPage * kPerPage;
                     });
                 }
-                {
-                    std::string active = wifi.activeSsid();
-                    add(active.empty() ? std::string("WI-FI") : "WI-FI " + drawable(active), [&] {
-                        page = Page::Wifi;
-                        pageStart = 0;
-                        wifi.scan(true);
-                    });
-                }
+                add("WI-FI", [&] {
+                    page = Page::Wifi;
+                    pageStart = 0;
+                    wifi.scan(true);
+                });
 #if defined(CUBE_CAMERA) && defined(CUBE_FACE_DETECTION)
                 if (tracker) {
                     add(followViewer ? "EYE TRACKING ON" : "EYE TRACKING OFF", [&] {
@@ -1228,10 +1224,7 @@ int main(int argc, char** argv) {
                     addLabel("Joining " + printable(joinSsid) + "...", 22.0f);
                 } else if (wifi.ok()) {
                     addLabel("Joined " + printable(joinSsid), 22.0f);
-                    add("DONE", [&] {
-                        page = Page::Main;
-                        wifi.scan(false);   // to show it joined
-                    });
+                    add("DONE", [&] { page = Page::Main; });
                 } else {
                     addLabel("Couldn't join " + printable(joinSsid), 22.0f);
                     addLabel(wifiProblem(wifi.message()));
