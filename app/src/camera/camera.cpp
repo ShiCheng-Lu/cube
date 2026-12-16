@@ -100,8 +100,11 @@ Camera::Camera(size_t index, glm::uvec2 size, float minFps) : impl_(std::make_un
     const libcamera::ControlList& properties = d.camera->properties();
     if (auto areas = properties.get(libcamera::properties::PixelArrayActiveAreas); areas && !areas->empty()) {
         d.sensor = glm::vec2((*areas)[0].width, (*areas)[0].height);
-    } else if (auto array = properties.get(libcamera::properties::PixelArraySize)) {
-        d.sensor = glm::vec2(array->width, array->height);
+    } else {
+        // (PixelArraySize, the old fallback, is PixelArrayArea in newer
+        // libcamera: neither name builds with both.) Without the active area,
+        // take the picture as the whole sensor.
+        d.sensor = glm::vec2(streamConfig.size.width, streamConfig.size.height);
     }
 
     d.stream = streamConfig.stream();
